@@ -1,4 +1,5 @@
 build/
-gradle/
+gradle/*
+!gradle/wrapper/
 .gradle/*
 .idea/*
