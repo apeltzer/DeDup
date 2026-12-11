@@ -10,7 +10,7 @@ import org.junit.Test;
 import main.java.DL;
 import main.java.RMDupper;
 
-/** The bit-mask duplicate test must agree with the EnumSet logic table for every input (issue #23). */
+/** The bit-mask condition tests must agree with the EnumSet logic tables for every input (issue #23). */
 public class DuplicateConditionTest {
 
   @Test
@@ -24,9 +24,12 @@ public class DuplicateConditionTest {
         if ((bits & (1 << d.ordinal())) != 0) { flags.add(d); }
       }
       assertEquals(bits, RMDupper.toFlags(flags));
-      boolean expected = RMDupper.isDuplicateCondition(flags);
-      assertEquals("flags " + flags, expected, RMDupper.isDuplicateCondition(bits));
-      if (expected) { matches++; }
+      boolean sameMolecule = RMDupper.isSameMoleculeCondition(flags);
+      assertEquals("flags " + flags, sameMolecule, RMDupper.isSameMoleculeCondition(bits));
+      boolean covers = RMDupper.isCoverCondition(flags);
+      assertEquals("flags " + flags, covers, RMDupper.isCoverCondition(bits));
+      if (sameMolecule) { matches++; }
+      if (covers) { matches++; }
     }
     assertTrue("some combinations must be duplicates", matches > 0);
   }
