@@ -7,9 +7,10 @@ import java.util.Comparator;
 public class SAMRecordQualityComparator implements Comparator<SAMRecord> {
        @Override
        public int compare(SAMRecord a, SAMRecord b) {
-           int sa = getQualityScore(a.getBaseQualityString());
-           int sb = getQualityScore(b.getBaseQualityString());
-           return sa < sb ? -1 : ( sa == sb ? 0 : 1);
+           // used reversed(): the "largest" record is kept. Ties -> lexicographically smallest name wins.
+           int c = Integer.compare(QualityScore.of(a), QualityScore.of(b));
+           if (c != 0) return c;
+           return b.getReadName().compareTo(a.getReadName());
        }
        /**
         * Sums up the quality score of a given quality string in FastQ/SAM format

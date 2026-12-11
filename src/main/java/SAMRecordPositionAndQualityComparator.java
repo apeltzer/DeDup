@@ -7,15 +7,12 @@ import java.util.Comparator;
 public class SAMRecordPositionAndQualityComparator implements Comparator<SAMRecord> {
        @Override
        public int compare(SAMRecord a, SAMRecord b) {
-           int sa = getQualityScore(a.getBaseQualityString());
-           int sb = getQualityScore(b.getBaseQualityString());
-
-           return a.getAlignmentStart() < b.getAlignmentStart() ? -1 : ( a.getAlignmentStart() == b.getAlignmentStart() ?
-
-           //0
-           ( sa < sb ? 1 : ( sa == sb ? 0 : -1) )
-
-           : 1);
+           // alignment start ascending, then quality descending, then read name (deterministic tie-break)
+           int c = Integer.compare(a.getAlignmentStart(), b.getAlignmentStart());
+           if (c != 0) return c;
+           c = Integer.compare(QualityScore.of(b), QualityScore.of(a));
+           if (c != 0) return c;
+           return a.getReadName().compareTo(b.getReadName());
        }
        /**
         * Sums up the quality score of a given quality string in FastQ/SAM format
