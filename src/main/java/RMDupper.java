@@ -63,8 +63,10 @@ public class RMDupper{
 
     //private final EnumSet<DL>[] duplicatConditionsValues = new EnumSet<DL>[] {};
     private static final List<EnumSet<DL>> duplicateCondition = Arrays.asList(
-      // Merged reads (M_) cover the whole molecule: duplicates have the same start and end.
-      EnumSet.of(DL.buffer_read_merged,DL.maybed_read_merged,DL.equal_alignment_start,DL.equal_alignment_end),
+      // Merged reads (M_) cover the whole molecule: duplicates have the same start, end and strand.
+      // Reads on opposite strands come from different library molecules (issue #18).
+      EnumSet.of(DL.buffer_read_merged,DL.maybed_read_merged,DL.equal_alignment_start,DL.equal_alignment_end,DL.buffer_forward_strand,DL.maybed_forward_strand),
+      EnumSet.of(DL.buffer_read_merged,DL.maybed_read_merged,DL.equal_alignment_start,DL.equal_alignment_end,DL.buffer_reverse_strand,DL.maybed_reverse_strand),
 
       // Unmerged reads (F_ = read 1, R_ = read 2) only show the molecule end at their 5' end:
       // the alignment start when mapped forward, the alignment end when mapped reverse. This is
@@ -156,7 +158,7 @@ public class RMDupper{
         options.addOption("i", "input", true, "the input file if this option is not specified,\nthe input is expected to be piped in");
         options.addOption("o", "output", true, "the output folder. Has to be specified if input is set.");
         options.addOption("u", "unsorted", false, "Do not automatically sort the output");
-        options.addOption("m", "merged", false, "the input only contains merged reads.\n If this option is specified read names are not examined for prefixes.\n Both the start and end of the aligment are considered for all reads.");
+        options.addOption("m", "merged", false, "the input only contains merged reads.\n If this option is specified read names are not examined for prefixes.\n The start, end and strand of the alignment are considered for all reads.");
         options.addOption("v", "version", false, "the version of DeDup.");
         HelpFormatter helpformatter = new HelpFormatter();
         CommandLineParser parser = new BasicParser();
@@ -455,7 +457,9 @@ public class RMDupper{
     /** True if maybeDuplicate is a duplicate of head under the duplicate conditions. */
     private static boolean isDuplicate (ReadBuffer.Entry head, ReadBuffer.Entry maybeDuplicate, Boolean allReadsAsMerged) {
         if ( allReadsAsMerged ) {
-            return head.start == maybeDuplicate.start && head.end == maybeDuplicate.end;
+            // the same rule as for two M_ reads: same start, end and strand (issue #18)
+            return head.start == maybeDuplicate.start && head.end == maybeDuplicate.end
+                && head.record.getReadNegativeStrandFlag() == maybeDuplicate.record.getReadNegativeStrandFlag();
         }
         // We build a logic table
         int testConditon = 0;
