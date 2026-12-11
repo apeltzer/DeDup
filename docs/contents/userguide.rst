@@ -48,12 +48,13 @@ Reads are compared by alignment position and strand:
   when it maps to the forward strand, its alignment end when it maps to the reverse strand. Two unmerged reads
   are duplicates when they map to the same strand with the same 5' end. This holds for read 1 and read 2 alike,
   and for a read 1 compared with a read 2.
-- An unmerged read and a merged read are duplicates when the merged read has the same end on the unmerged
-  read's 5' side and is at least as long as the unmerged read.
+- An unmerged read is removed when a merged read has the same end on the unmerged read's 5' side and is at
+  least as long as the unmerged read. The merged read shows both ends of the molecule, so it is kept instead,
+  whatever the base qualities. Such an unmerged read does not join merged reads into one group: merged reads
+  with different ends are never duplicates of each other.
 
-From each group of duplicates, DeDup keeps the read with the highest sum of base qualities. On equal quality
-it prefers a merged read, and then the read with the alphabetically smallest name, so results do not depend on
-input order.
+From each group of duplicates, DeDup keeps the read with the highest sum of base qualities, and on equal quality
+the read with the alphabetically smallest name, so results do not depend on input order.
 
 Unmapped reads, and secondary and supplementary alignments, are written to the output unchanged. They take no
 part in deduplication and are not counted as mapped reads.

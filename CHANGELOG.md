@@ -24,9 +24,15 @@ This release fixes several bugs that affect results, so output can differ from 0
 - **The cluster factor** in `.dedup.json` is now mapped reads before deduplication / mapped reads after it.
   0.12.9 reported 1 + duplication rate, which can never exceed 2. Expect larger values.
   ([#20](https://github.com/apeltzer/DeDup/issues/20))
+- **Unmerged reads no longer join merged reads with different ends into one group.** An unmerged read that
+  matches a merged read (the same end on its 5′ side, and at most as long) is removed in favour of the merged
+  read, whatever their base qualities, and merged reads are deduplicated among themselves only. In 0.12.9, an
+  unmerged read matching two merged reads with different ends made all three duplicates, and only one of them
+  was kept, sometimes the unmerged read. Expect slightly fewer removed reads when unmerged reads are present,
+  and more `F_`/`R_` reads among the removed ones. ([#19](https://github.com/apeltzer/DeDup/issues/19))
 - **Reads with equal quality are resolved deterministically.** Among duplicates with the same summed base
-  quality, a merged read is preferred, then the read with the smallest name. In 0.12.9 the choice depended on
-  input order. ([#21](https://github.com/apeltzer/DeDup/issues/21))
+  quality, the read with the smallest name is kept. In 0.12.9 the choice depended on input order.
+  ([#21](https://github.com/apeltzer/DeDup/issues/21))
 
 ### Changes to output
 

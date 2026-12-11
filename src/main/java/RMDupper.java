@@ -61,28 +61,17 @@ public class RMDupper{
     private final DupStats dupStats = new DupStats();
     private OccurenceCounterMerged oc = new OccurenceCounterMerged();
 
-    //private final EnumSet<DL>[] duplicatConditionsValues = new EnumSet<DL>[] {};
-    private static final List<EnumSet<DL>> duplicateCondition = Arrays.asList(
-      // Merged reads (M_) cover the whole molecule: duplicates have the same start, end and strand.
+    // Reads of the same kind that come from the same molecule. One read is kept per group.
+    private static final List<EnumSet<DL>> sameMoleculeCondition = Arrays.asList(
+      // Merged reads (M_) cover the whole molecule: the same start, end and strand.
       // Reads on opposite strands come from different library molecules (issue #18).
       EnumSet.of(DL.buffer_read_merged,DL.maybed_read_merged,DL.equal_alignment_start,DL.equal_alignment_end,DL.buffer_forward_strand,DL.maybed_forward_strand),
       EnumSet.of(DL.buffer_read_merged,DL.maybed_read_merged,DL.equal_alignment_start,DL.equal_alignment_end,DL.buffer_reverse_strand,DL.maybed_reverse_strand),
 
       // Unmerged reads (F_ = read 1, R_ = read 2) only show the molecule end at their 5' end:
       // the alignment start when mapped forward, the alignment end when mapped reverse. This is
-      // the same for read 1 and read 2, which are mapped as sequenced (issue #24).
-      // An unmerged read is a duplicate of a merged read that shares that end and is at least as long ...
-      EnumSet.of(DL.buffer_read_merged,DL.maybed_read_one,DL.equal_alignment_start,DL.maybed_shorter_or_equal,DL.maybed_forward_strand),
-      EnumSet.of(DL.buffer_read_merged,DL.maybed_read_one,DL.equal_alignment_end,DL.maybed_shorter_or_equal,DL.maybed_reverse_strand),
-      EnumSet.of(DL.buffer_read_merged,DL.maybed_read_two,DL.equal_alignment_start,DL.maybed_shorter_or_equal,DL.maybed_forward_strand),
-      EnumSet.of(DL.buffer_read_merged,DL.maybed_read_two,DL.equal_alignment_end,DL.maybed_shorter_or_equal,DL.maybed_reverse_strand),
-
-      EnumSet.of(DL.buffer_read_one,DL.maybed_read_merged,DL.equal_alignment_start,DL.maybed_longer_or_equal,DL.buffer_forward_strand),
-      EnumSet.of(DL.buffer_read_one,DL.maybed_read_merged,DL.equal_alignment_end,DL.maybed_longer_or_equal,DL.buffer_reverse_strand),
-      EnumSet.of(DL.buffer_read_two,DL.maybed_read_merged,DL.equal_alignment_start,DL.maybed_longer_or_equal,DL.buffer_forward_strand),
-      EnumSet.of(DL.buffer_read_two,DL.maybed_read_merged,DL.equal_alignment_end,DL.maybed_longer_or_equal,DL.buffer_reverse_strand),
-
-      // ... and of another unmerged read with the same 5' end and mapped strand, whether F_ or R_.
+      // the same for read 1 and read 2, which are mapped as sequenced (issue #24). Two unmerged
+      // reads with the same 5' end and mapped strand are from the same molecule, whether F_ or R_.
       EnumSet.of(DL.buffer_read_one,DL.maybed_read_one,DL.equal_alignment_start,DL.buffer_forward_strand,DL.maybed_forward_strand),
       EnumSet.of(DL.buffer_read_one,DL.maybed_read_one,DL.equal_alignment_end,DL.buffer_reverse_strand,DL.maybed_reverse_strand),
       EnumSet.of(DL.buffer_read_one,DL.maybed_read_two,DL.equal_alignment_start,DL.buffer_forward_strand,DL.maybed_forward_strand),
@@ -91,11 +80,22 @@ public class RMDupper{
       EnumSet.of(DL.buffer_read_two,DL.maybed_read_one,DL.equal_alignment_end,DL.buffer_reverse_strand,DL.maybed_reverse_strand),
       EnumSet.of(DL.buffer_read_two,DL.maybed_read_two,DL.equal_alignment_start,DL.buffer_forward_strand,DL.maybed_forward_strand),
       EnumSet.of(DL.buffer_read_two,DL.maybed_read_two,DL.equal_alignment_end,DL.buffer_reverse_strand,DL.maybed_reverse_strand)
-
     );
-    private static final Set<EnumSet<DL>> duplicateConditionSet =  new HashSet<EnumSet<DL>>(duplicateCondition);
+
+    // A merged read (buffer) that may be the molecule of an unmerged read (maybed): it has the same
+    // end on the unmerged read's 5' side and is at least as long. Such an unmerged read is removed and
+    // the merged reads are deduplicated among themselves only, so an unmerged read matching merged
+    // reads with different ends no longer joins them into one group (issue #19).
+    private static final List<EnumSet<DL>> coverCondition = Arrays.asList(
+      EnumSet.of(DL.buffer_read_merged,DL.maybed_read_one,DL.equal_alignment_start,DL.maybed_shorter_or_equal,DL.maybed_forward_strand),
+      EnumSet.of(DL.buffer_read_merged,DL.maybed_read_one,DL.equal_alignment_end,DL.maybed_shorter_or_equal,DL.maybed_reverse_strand),
+      EnumSet.of(DL.buffer_read_merged,DL.maybed_read_two,DL.equal_alignment_start,DL.maybed_shorter_or_equal,DL.maybed_forward_strand),
+      EnumSet.of(DL.buffer_read_merged,DL.maybed_read_two,DL.equal_alignment_end,DL.maybed_shorter_or_equal,DL.maybed_reverse_strand)
+    );
+
     // The same conditions as bit masks over DL.ordinal(), so the per-pair test needs no allocation (issue #23).
-    private static final int[] duplicateConditionMasks = duplicateConditionSet.stream().mapToInt(RMDupper::mask).toArray();
+    private static final int[] sameMoleculeMasks = sameMoleculeCondition.stream().mapToInt(RMDupper::mask).toArray();
+    private static final int[] coverMasks = coverCondition.stream().mapToInt(RMDupper::mask).toArray();
 
     private static int bit(DL d) { return 1 << d.ordinal(); }
 
@@ -105,18 +105,24 @@ public class RMDupper{
         return m;
     }
 
-    /** True if the flags describing a (buffer head, candidate) pair satisfy one of the duplicate conditions. */
-    public static boolean isDuplicateCondition(int flags) {
-        for (int condition : duplicateConditionMasks) {
+    private static boolean matchesAny(int flags, int[] masks) {
+        for (int condition : masks) {
             if ((flags & condition) == condition) { return true; }
         }
         return false;
     }
 
-    /** Reference implementation of {@link #isDuplicateCondition(int)} on EnumSets, kept for tests. */
-    public static boolean isDuplicateCondition(EnumSet<DL> flags) {
-        return duplicateConditionSet.stream().anyMatch(flags::containsAll);
-    }
+    /** True if the flags describing a (buffer, candidate) pair say both reads come from the same molecule. */
+    public static boolean isSameMoleculeCondition(int flags) { return matchesAny(flags, sameMoleculeMasks); }
+
+    /** True if the flags describing a (merged read, unmerged read) pair say the merged read covers the unmerged one. */
+    public static boolean isCoverCondition(int flags) { return matchesAny(flags, coverMasks); }
+
+    /** Reference implementation of {@link #isSameMoleculeCondition(int)} on EnumSets, kept for tests. */
+    public static boolean isSameMoleculeCondition(EnumSet<DL> flags) { return sameMoleculeCondition.stream().anyMatch(flags::containsAll); }
+
+    /** Reference implementation of {@link #isCoverCondition(int)} on EnumSets, kept for tests. */
+    public static boolean isCoverCondition(EnumSet<DL> flags) { return coverCondition.stream().anyMatch(flags::containsAll); }
 
     public static int toFlags(EnumSet<DL> flags) { return mask(flags); }
 
@@ -418,34 +424,59 @@ public class RMDupper{
     private static final Comparator<ReadBuffer.Entry> BY_QUALITY_PREFER_MERGED =
         Comparator.comparing((ReadBuffer.Entry e) -> e.record, new SAMRecordQualityComparatorPreferMerged());
 
+    /**
+     * Decides on the first read of the buffer. All reads that start or end where it does are in the
+     * buffer at this point, so its whole group can be resolved:
+     *
+     * - a merged read (every read with -m): the merged reads with the same start, end and strand form
+     *   its group, and the best one is kept. Unmerged reads that it covers are removed.
+     * - an unmerged read covered by a merged read is removed: the merged read is kept for the molecule.
+     * - any other unmerged read: the unmerged reads with the same 5' end and strand that are not
+     *   covered by a merged read form its group, and the best one is kept.
+     *
+     * Every rule needs an equal start or an equal end, so only the reads indexed under the head's
+     * start and end are looked at (issue #9).
+     */
     public static void checkForDuplication (DupStats dupStats, OccurenceCounterMerged occurenceCounterMerged, SAMFileWriter outputSam, Boolean allReadsAsMerged, ReadBuffer recordBuffer) {
-        // At this point recordBuffer contains all alignments that overlap with its first entry
-        // Therefore the task here is to de-duplicate for the first entry in recordBuffer.
-        // Every duplicate condition needs an equal start or an equal end, so only the reads
-        // indexed under the head's start and end are candidates (issue #9).
         ReadBuffer.Entry head = recordBuffer.peek();
-        List<ReadBuffer.Entry> duplicates = new ArrayList<>();
-        for ( ReadBuffer.Entry maybeDuplicate : recordBuffer.withStart(head.start) ) {
-            if ( isDuplicate(head, maybeDuplicate, allReadsAsMerged) ) { duplicates.add(maybeDuplicate); }
-        }
-        if ( !allReadsAsMerged ) {
-            for ( ReadBuffer.Entry maybeDuplicate : recordBuffer.withEnd(head.end) ) {
-                // reads with the same start were looked at above
-                if ( maybeDuplicate.start != head.start && isDuplicate(head, maybeDuplicate, false) ) { duplicates.add(maybeDuplicate); }
+        if ( allReadsAsMerged || isMerged(head) ) {
+            List<ReadBuffer.Entry> group = new ArrayList<>();
+            for ( ReadBuffer.Entry candidate : recordBuffer.withStart(head.start) ) {
+                if ( allReadsAsMerged ? sameMergedMolecule(head, candidate) : isMerged(candidate) && isSameMoleculeCondition(flags(head, candidate)) ) {
+                    group.add(candidate);
+                }
+            }
+            keepBest(group, allReadsAsMerged ? BY_QUALITY : BY_QUALITY_PREFER_MERGED, outputSam);
+            occurenceCounterMerged.putValue(group.size() - 1);
+            if ( !allReadsAsMerged ) {
+                for ( ReadBuffer.Entry candidate : candidates(recordBuffer, head) ) {
+                    if ( !candidate.discarded && !isMerged(candidate) && isCoverCondition(flags(head, candidate)) ) {
+                        candidate.discarded = true;
+                    }
+                }
+            }
+        } else {
+            // A merged read that covers the head, or a read of its group, shares the group's 5' end,
+            // so it is among the head's candidates.
+            List<ReadBuffer.Entry> near = candidates(recordBuffer, head);
+            List<ReadBuffer.Entry> merged = new ArrayList<>();
+            for ( ReadBuffer.Entry candidate : near ) {
+                if ( isMerged(candidate) ) { merged.add(candidate); }
+            }
+            if ( isCovered(head, merged) ) {
+                head.discarded = true;
+            } else {
+                List<ReadBuffer.Entry> group = new ArrayList<>();
+                for ( ReadBuffer.Entry candidate : near ) {
+                    if ( !candidate.discarded && !isMerged(candidate) && isSameMoleculeCondition(flags(head, candidate))
+                         && !isCovered(candidate, merged) ) {
+                        group.add(candidate);
+                    }
+                }
+                keepBest(group, BY_QUALITY_PREFER_MERGED, outputSam);
             }
         }
-
-        // The head is always a duplicate of itself, so the list is never empty
-        ReadBuffer.Entry best = Collections.max(duplicates, allReadsAsMerged ? BY_QUALITY : BY_QUALITY_PREFER_MERGED);
-        if ( !best.discarded ) {
-            best.written = true;
-            occurenceCounterMerged.putValue(Long.valueOf(duplicates.stream().filter(d -> allReadsAsMerged || d.record.getReadName().startsWith("M_")).count()).intValue() - 1);
-            outputSam.addAlignment(best.record);
-        }
-        for ( ReadBuffer.Entry d : duplicates ) {
-            d.discarded = true;
-        }
-        // Maintain the invariant that the first item in recordBuffer may have duplicates
+        // Maintain the invariant that the first item in recordBuffer is undecided
         while ( !recordBuffer.isEmpty() && recordBuffer.peek().discarded ) {
             ReadBuffer.Entry resolved = recordBuffer.poll();
             if ( !resolved.written ) {
@@ -454,47 +485,72 @@ public class RMDupper{
         }
     }
 
-    /** True if maybeDuplicate is a duplicate of head under the duplicate conditions. */
-    private static boolean isDuplicate (ReadBuffer.Entry head, ReadBuffer.Entry maybeDuplicate, Boolean allReadsAsMerged) {
-        if ( allReadsAsMerged ) {
-            // the same rule as for two M_ reads: same start, end and strand (issue #18)
-            return head.start == maybeDuplicate.start && head.end == maybeDuplicate.end
-                && head.record.getReadNegativeStrandFlag() == maybeDuplicate.record.getReadNegativeStrandFlag();
+    /** Writes the best read of a group; every read of the group is resolved. The head is always in its own group. */
+    private static void keepBest (List<ReadBuffer.Entry> group, Comparator<ReadBuffer.Entry> preference, SAMFileWriter outputSam) {
+        ReadBuffer.Entry best = Collections.max(group, preference);
+        best.written = true;
+        outputSam.addAlignment(best.record);
+        for ( ReadBuffer.Entry e : group ) {
+            e.discarded = true;
         }
-        // We build a logic table
-        int testConditon = 0;
-        String headName = head.record.getReadName();
-        if ( headName.startsWith("M_") ) {
-          testConditon |= bit(DL.buffer_read_merged);
-        } else if ( headName.startsWith("F_") ) {
-          testConditon |= bit(DL.buffer_read_one);
-        } else if ( headName.startsWith("R_") ) {
-          testConditon |= bit(DL.buffer_read_two);
-        } else {
-          throw new RuntimeException("Unlabelled read '" + headName + "' read name must start with one of M_,F_,R when not treating all reads as merged");
+    }
+
+    /** The buffered reads that share the start or the end of the given read, each once. */
+    private static List<ReadBuffer.Entry> candidates (ReadBuffer recordBuffer, ReadBuffer.Entry read) {
+        List<ReadBuffer.Entry> result = new ArrayList<>(recordBuffer.withStart(read.start));
+        for ( ReadBuffer.Entry e : recordBuffer.withEnd(read.end) ) {
+            if ( e.start != read.start ) { result.add(e); }
+        }
+        return result;
+    }
+
+    /** True if one of the merged reads covers the unmerged read (see coverCondition). */
+    private static boolean isCovered (ReadBuffer.Entry unmerged, List<ReadBuffer.Entry> merged) {
+        for ( ReadBuffer.Entry m : merged ) {
+            if ( isCoverCondition(flags(m, unmerged)) ) { return true; }
+        }
+        return false;
+    }
+
+    private static boolean isMerged (ReadBuffer.Entry e) {
+        return e.record.getReadName().startsWith("M_");
+    }
+
+    /** With -m: the same start, end and strand (issue #18). */
+    private static boolean sameMergedMolecule (ReadBuffer.Entry a, ReadBuffer.Entry b) {
+        return a.start == b.start && a.end == b.end
+            && a.record.getReadNegativeStrandFlag() == b.record.getReadNegativeStrandFlag();
+    }
+
+    /** The logic table flags of a (buffer, maybed) pair of prefixed reads. */
+    private static int flags (ReadBuffer.Entry buffer, ReadBuffer.Entry maybed) {
+        int flags = 0;
+        String bufferName = buffer.record.getReadName();
+        if ( bufferName.startsWith("M_") ) {
+          flags |= bit(DL.buffer_read_merged);
+        } else if ( bufferName.startsWith("F_") ) {
+          flags |= bit(DL.buffer_read_one);
+        } else if ( bufferName.startsWith("R_") ) {
+          flags |= bit(DL.buffer_read_two);
+        }
+        String maybedName = maybed.record.getReadName();
+        if ( maybedName.startsWith("M_") ) {
+          flags |= bit(DL.maybed_read_merged);
+        } else if ( maybedName.startsWith("F_") ) {
+          flags |= bit(DL.maybed_read_one);
+        } else if ( maybedName.startsWith("R_") ) {
+          flags |= bit(DL.maybed_read_two);
         }
 
-        String name = maybeDuplicate.record.getReadName();
-        if ( name.startsWith("M_") ) {
-          testConditon |= bit(DL.maybed_read_merged);
-        } else if ( name.startsWith("F_") ) {
-          testConditon |= bit(DL.maybed_read_one);
-        } else if ( name.startsWith("R_") ) {
-          testConditon |= bit(DL.maybed_read_two);
-        } else {
-          System.err.println("Unlabelled read '" + name + "' read name must start with one of M_,F_,R when not treating all reads as merged");
-        }
+        if ( buffer.start == maybed.start ) { flags |= bit(DL.equal_alignment_start); }
+        if ( buffer.end == maybed.end ) { flags |= bit(DL.equal_alignment_end); }
 
-        if ( head.start == maybeDuplicate.start ) { testConditon |= bit(DL.equal_alignment_start); }
-        if ( head.end == maybeDuplicate.end ) { testConditon |= bit(DL.equal_alignment_end); }
+        if ( maybed.end - maybed.start <= buffer.end - buffer.start ) { flags |= bit(DL.maybed_shorter_or_equal); }
+        if ( buffer.end - buffer.start <= maybed.end - maybed.start ) { flags |= bit(DL.maybed_longer_or_equal); }
 
-        if ( maybeDuplicate.end - maybeDuplicate.start <= head.end - head.start ) { testConditon |= bit(DL.maybed_shorter_or_equal); }
-        if ( head.end - head.start <= maybeDuplicate.end - maybeDuplicate.start ) { testConditon |= bit(DL.maybed_longer_or_equal); }
-
-        if ( head.record.getReadNegativeStrandFlag() ) { testConditon |= bit(DL.buffer_reverse_strand); } else { testConditon |= bit(DL.buffer_forward_strand); }
-        if ( maybeDuplicate.record.getReadNegativeStrandFlag() ) { testConditon |= bit(DL.maybed_reverse_strand); } else { testConditon |= bit(DL.maybed_forward_strand); }
-
-        return isDuplicateCondition(testConditon);
+        if ( buffer.record.getReadNegativeStrandFlag() ) { flags |= bit(DL.buffer_reverse_strand); } else { flags |= bit(DL.buffer_forward_strand); }
+        if ( maybed.record.getReadNegativeStrandFlag() ) { flags |= bit(DL.maybed_reverse_strand); } else { flags |= bit(DL.maybed_forward_strand); }
+        return flags;
     }
 
     public void finish () throws IOException {
