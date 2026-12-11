@@ -16,11 +16,14 @@ package main.java;/*
 
 
 
+import java.io.BufferedInputStream;
 import java.io.BufferedWriter;
+import java.io.FileInputStream;
 import java.io.FileWriter;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.io.UncheckedIOException;
 import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
 
@@ -120,20 +123,87 @@ public class RMDupper{
     public static int toFlags(EnumSet<DL> flags) { return mask(flags); }
 
     public RMDupper(File inputFile, File outputFile, Boolean merged, Boolean unsorted) {
-        inputSam = SamReaderFactory.make().enable(SamReaderFactory.Option.DONT_MEMORY_MAP_INDEX).validationStringency(ValidationStringency.LENIENT).open(inputFile);
-        SAMFileWriter writer = new SAMFileWriterFactory().makeSAMOrBAMWriter(outputHeader(inputSam, unsorted), true, outputFile);
+        this(inputFile, outputFile, merged, unsorted, null);
+    }
+
+    /**
+     * @param reference the reference FASTA (with a .fai index) for CRAM input and output, or null to use
+     *                  htsjdk's default (the samjdk.reference_fasta property). An output file ending in
+     *                  .cram is written as CRAM (issue #8).
+     */
+    public RMDupper(File inputFile, File outputFile, Boolean merged, Boolean unsorted, File reference) {
+        File ref = effectiveReference(reference);
+        inputSam = readerFactory(ref).open(inputFile);
+        boolean cramOutput = outputFile.getName().endsWith(".cram");
+        if ( ref == null && (inputSam.type() == SamReader.Type.CRAM_TYPE || cramOutput) ) {
+            throw new IllegalArgumentException(NEEDS_REFERENCE);
+        }
+        SAMFileHeader header = outputHeader(inputSam, unsorted);
+        SAMFileWriter writer = cramOutput
+            ? new SAMFileWriterFactory().makeCRAMWriter(header, true, outputFile.toPath(), ref.toPath())
+            : new SAMFileWriterFactory().makeSAMOrBAMWriter(header, true, outputFile);
         orderedOutput = unsorted ? null : new CoordinateOrderedWriter(writer);
         outputSam = unsorted ? writer : orderedOutput;
         allReadsAsMerged = merged;
     }
 
-
     public RMDupper(InputStream in, OutputStream out, Boolean merged, Boolean unsorted) {
-        inputSam = SamReaderFactory.make().enable(SamReaderFactory.Option.DONT_MEMORY_MAP_INDEX).validationStringency(ValidationStringency.LENIENT).open(SamInputResource.of(in));
+        this(in, out, merged, unsorted, null);
+    }
+
+    /** Piped mode: SAM, BAM or CRAM in (CRAM needs the reference), SAM out. */
+    public RMDupper(InputStream in, OutputStream out, Boolean merged, Boolean unsorted, File reference) {
+        File ref = effectiveReference(reference);
+        InputStream input = in.markSupported() ? in : new BufferedInputStream(in);
+        try {
+            checkCramVersion(input);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        inputSam = readerFactory(ref).open(SamInputResource.of(input));
+        if ( ref == null && inputSam.type() == SamReader.Type.CRAM_TYPE ) {
+            throw new IllegalArgumentException(NEEDS_REFERENCE);
+        }
         SAMFileWriter writer = new SAMFileWriterFactory().makeSAMWriter(outputHeader(inputSam, unsorted), true, out);
         orderedOutput = unsorted ? null : new CoordinateOrderedWriter(writer);
         outputSam = unsorted ? writer : orderedOutput;
         allReadsAsMerged = merged;
+    }
+
+    private static final String NEEDS_REFERENCE = "CRAM needs the reference FASTA it was written against: give it with -r/--reference";
+
+    private static File effectiveReference(File reference) {
+        return reference != null ? reference : Defaults.REFERENCE_FASTA;
+    }
+
+    private static SamReaderFactory readerFactory(File reference) {
+        SamReaderFactory factory = SamReaderFactory.make().enable(SamReaderFactory.Option.DONT_MEMORY_MAP_INDEX).validationStringency(ValidationStringency.LENIENT);
+        return reference == null ? factory : factory.referenceSequence(reference.toPath());
+    }
+
+    /** True if the file is a CRAM file that htsjdk can read. */
+    static boolean isCram(File input, File reference) throws IOException {
+        try (InputStream in = new BufferedInputStream(new FileInputStream(input))) {
+            checkCramVersion(in);
+        }
+        try (SamReader reader = readerFactory(effectiveReference(reference)).open(input)) {
+            return reader.type() == SamReader.Type.CRAM_TYPE;
+        }
+    }
+
+    /**
+     * htsjdk 3 reads CRAM up to version 3.0, but recent samtools versions write CRAM 3.1. Says how
+     * to convert instead of htsjdk's bare "not supported". The stream must support mark/reset.
+     */
+    private static void checkCramVersion(InputStream in) throws IOException {
+        in.mark(6);
+        byte[] head = in.readNBytes(6);
+        in.reset();
+        boolean cram = head.length == 6 && head[0] == 'C' && head[1] == 'R' && head[2] == 'A' && head[3] == 'M';
+        if ( cram && (head[4] > 3 || (head[4] == 3 && head[5] > 0)) ) {
+            throw new IllegalArgumentException("CRAM " + head[4] + "." + head[5] + " is not supported, only CRAM 3.0 and older: convert with"
+                + " 'samtools view -C --output-fmt-option version=3.0 -T <reference.fa> -o <out.cram> <in.cram>'");
+        }
     }
 
     /**
@@ -156,6 +226,7 @@ public class RMDupper{
         options.addOption("h", "help", false, "show this help page");
         options.addOption("i", "input", true, "the input file if this option is not specified,\nthe input is expected to be piped in");
         options.addOption("o", "output", true, "the output folder. Has to be specified if input is set.");
+        options.addOption("r", "reference", true, "the reference FASTA (with a .fai index) for CRAM input.\n CRAM input gives CRAM output.");
         options.addOption("u", "unsorted", false, "Do not automatically sort the output");
         options.addOption("m", "merged", false, "the input only contains merged reads.\n If this option is specified read names are not examined for prefixes.\n Both the start and end of the aligment are considered for all reads.");
         options.addOption("v", "version", false, "the version of DeDup.");
@@ -174,6 +245,7 @@ public class RMDupper{
         String outputpath = "";
         Boolean merged = Boolean.FALSE;
         Boolean unsorted = Boolean.FALSE;
+        File reference = null;
         try {
             CommandLine cmd = parser.parse(options, args);
 
@@ -186,6 +258,9 @@ public class RMDupper{
             }
             if (cmd.hasOption('m')) {
               merged = Boolean.TRUE;
+            }
+            if (cmd.hasOption('r')) {
+              reference = new File(cmd.getOptionValue('r'));
             }
             if(cmd.hasOption('v')){
                 System.out.println("DeDup v" + VERSION);
@@ -202,7 +277,7 @@ public class RMDupper{
         DecimalFormat df = new DecimalFormat("##.##", DecimalFormatSymbols.getInstance(Locale.ROOT)); // always a decimal point (issue #46)
 
         if (piped) {
-            RMDupper rmdup = new RMDupper(System.in, System.out, merged, unsorted);
+            RMDupper rmdup = new RMDupper(System.in, System.out, merged, unsorted, reference);
             rmdup.readSAMFile();
             rmdup.finish(); // flushes the SAM written to stdout (issue #41)
 
@@ -241,7 +316,8 @@ public class RMDupper{
             File inputFile = new File(input);
             // file name without its last extension, e.g. "sample.sorted.bam" -> "sample.sorted"
             String baseName = inputFile.getName().replaceFirst("\\.[^.]*$", "");
-            File outputFile = new File(outputpath + "/" + baseName + "_rmdup.bam");
+            // CRAM input gives CRAM output (issue #8)
+            File outputFile = new File(outputpath + "/" + baseName + (isCram(inputFile, reference) ? "_rmdup.cram" : "_rmdup.bam"));
             File outputlog = new File(outputpath + "/" + baseName + ".log");
             File outputhist = new File(outputpath + "/" + baseName + ".hist");
             File outputjson = new File(outputpath + "/" + baseName + ".dedup.json");
@@ -258,7 +334,7 @@ public class RMDupper{
                 BufferedWriter bfw = new BufferedWriter(fw);
                 BufferedWriter histbfw = new BufferedWriter(histfw);
 
-                RMDupper rmdup = new RMDupper(inputFile, outputFile, merged, unsorted);
+                RMDupper rmdup = new RMDupper(inputFile, outputFile, merged, unsorted, reference);
                 rmdup.readSAMFile();
                 rmdup.inputSam.close();
                 rmdup.outputSam.close();

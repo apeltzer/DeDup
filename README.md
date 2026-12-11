@@ -1,5 +1,5 @@
 # DeDup
-A merged read deduplication tool capable to perform merged read deduplication on paired-end sequencing data of BAM files. 
+A merged read deduplication tool capable to perform merged read deduplication on paired-end sequencing data of BAM, SAM or CRAM files. 
 
 [![CI](https://github.com/apeltzer/DeDup/actions/workflows/ci.yml/badge.svg)](https://github.com/apeltzer/DeDup/actions/workflows/ci.yml)
 [![codecov](https://codecov.io/gh/apeltzer/DeDup/branch/master/graph/badge.svg)](https://codecov.io/gh/apeltzer/DeDup)
