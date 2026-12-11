@@ -5,7 +5,7 @@ DeDup removes PCR duplicates from BAM files of **merged paired-end** reads, as p
 (e.g. ancient) DNA. A merged read covers the whole molecule, so DeDup compares both of its ends, where most
 deduplication tools only compare the 5' end.
 
-DeDup is not designed for single-end data: see the warning in the README.
+DeDup is not designed for single-end data, but can be used on it with care: see `Single-end data`_.
 
 Prerequisites
 -------------
@@ -64,6 +64,46 @@ the read with the alphabetically smallest name, so results do not depend on inpu
 
 Unmapped reads, and secondary and supplementary alignments, are written to the output unchanged. They take no
 part in deduplication and are not counted as mapped reads.
+
+Single-end data
+---------------
+
+DeDup was written for merged paired-end reads. With single-end reads, what is known about a read depends on its
+length:
+
+- A read **shorter than the number of sequencing cycles** had its adapter removed, so it covers the whole
+  molecule: both of its ends are molecule ends, as for a merged read.
+- A read **as long as the number of cycles** may come from a longer molecule. Only its 5' end is a molecule end.
+  Its other end is where sequencing stopped.
+
+There are two ways to run DeDup on single-end data:
+
+``-m`` (all reads compared on both ends)
+   Correct for the short reads. PCR copies of a longer molecule are still found as long as all copies stop
+   at the same position, i.e. if full-length reads were **not trimmed for base quality** at their 3' end. If
+   they were, copies can end at different positions and ``-m`` misses them.
+
+5' end only (prefix every read with ``F_`` and run without ``-m``)
+   Like ``samtools markdup`` on single-end data: every PCR copy is found whatever its length, but distinct
+   molecules that share a 5' end and strand are also removed. For short ancient DNA molecules at high
+   coverage, this removes real molecules.
+
+   .. code-block:: bash
+
+      samtools view -h sample.bam \
+        | awk -F '\t' 'BEGIN { OFS = "\t" } /^@/ { print; next } { $1 = "F_" $1; print }' \
+        | samtools view -b -o sample.F.bam -
+      dedup -i sample.F.bam -o dedup_5prime/
+
+To check data that was deduplicated with ``-m``:
+
+1. Look at the read lengths (``samtools stats sample.bam | grep ^RL``). The fewer reads have the full cycle
+   length, the less it matters how their 3' ends were trimmed.
+2. Check whether the reads were trimmed for base quality (for example AdapterRemoval ``--trimqualities`` or
+   fastp's sliding-window trimming). Without quality trimming, ``-m`` finds the PCR copies of full-length reads.
+3. Run the 5'-only variant above and compare the duplication rates. Every group of duplicates under ``-m``
+   lies within a group under the 5'-only rule, so the ``-m`` rate is the lower and the 5'-only rate the higher
+   estimate. If they are close, the choice makes little difference for your data.
 
 Running DeDup
 -------------
