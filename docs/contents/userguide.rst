@@ -10,7 +10,7 @@ DeDup is not designed for single-end data, but can be used on it with care: see 
 Prerequisites
 -------------
 
-DeDup needs Java 11 or later.
+DeDup needs Java 17 or later.
 
 Install it with `Bioconda <https://bioconda.github.io/recipes/dedup/README.html>`_, which provides a ``dedup``
 command::
@@ -25,10 +25,7 @@ Input
 DeDup reads a **coordinate-sorted** BAM, SAM or CRAM file (``samtools sort``).
 
 CRAM input needs the reference FASTA it was written against, with its ``.fai`` index: give it with
-``-r``/``--reference``. DeDup reads CRAM up to version 3.0. Recent samtools versions write CRAM 3.1 by default;
-convert such files first::
-
-   samtools view -C --output-fmt-option version=3.0 -T reference.fa -o sample.v30.cram sample.cram
+``-r``/``--reference``. DeDup reads CRAM 3.0 and 3.1.
 
 Unless ``-m`` is given, every mapped read name must start with a prefix that says what kind of read it is:
 
@@ -122,7 +119,7 @@ input file without its last extension (``sample.sorted.bam`` gives ``sample.sort
 
 ``<name>_rmdup.bam``
    The deduplicated reads, coordinate-sorted (``SO:coordinate``) unless ``-u`` is given. For CRAM input this is
-   ``<name>_rmdup.cram``, a CRAM 3.0 file written against the same reference.
+   ``<name>_rmdup.cram``, a CRAM 3.1 file written against the same reference.
 
 ``<name>.log``
    Read counts: ``Total reads`` (all records), ``Mapped reads`` (primary mapped reads), ``Forward removed``,

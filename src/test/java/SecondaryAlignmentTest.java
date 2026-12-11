@@ -45,7 +45,7 @@ public class SecondaryAlignmentTest {
     File outDir = tmp.newFolder("out");
     RMDupper.main(new String[] {"-i", input.getPath(), "-o", outDir.getPath()});
 
-    try (SamReader r = SamReaderFactory.makeDefault().open(new File(outDir, "in_rmdup.bam"))) {
+    try (SamReader r = SamReaderFactory.makeDefault().open(new File(outDir, "in_rmdup.bam").toPath())) {
       for (SAMRecord rec : r) {
         kept.add(rec.getReadName() + " " + rec.getFlags() + " " + rec.getAlignmentStart());
       }

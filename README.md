@@ -28,7 +28,7 @@ For `F_` and `R_` prefixed-reads we only know one end of the sequenced fragment,
 
 :warning: **DeDup is NOT designed for solely single-end data**. If single-end data is supplied and the `--merged` flag is used, both start and end positions will _still_ be considered for deduplication. This is correct for reads shorter than the number of sequencing cycles, but if full-length reads were trimmed for base quality, PCR copies can end at different positions and some duplicates stay in your BAM file. The [user guide](https://dedup.readthedocs.io/en/latest/) explains how to check this and how to deduplicate on the 5' end only.
 
-The [user guide](https://dedup.readthedocs.io/en/latest/) describes the options, the output files and the exact duplicate rules. DeDup needs Java 11 or later.
+The [user guide](https://dedup.readthedocs.io/en/latest/) describes the options, the output files and the exact duplicate rules. DeDup needs Java 17 or later.
 
 ###### Citation
 

@@ -119,14 +119,14 @@ public class SortedOutputTest {
 
     File sorted = tmp.newFolder("sorted");
     RMDupper.main(new String[] {"-i", input.getPath(), "-o", sorted.getPath()});
-    try (SamReader r = SamReaderFactory.makeDefault().open(new File(sorted, "in_rmdup.bam"))) {
+    try (SamReader r = SamReaderFactory.makeDefault().open(new File(sorted, "in_rmdup.bam").toPath())) {
       assertEquals(SAMFileHeader.SortOrder.coordinate, r.getFileHeader().getSortOrder());
       assertCoordinateSorted(records(r));
     }
 
     File unsorted = tmp.newFolder("unsorted");
     RMDupper.main(new String[] {"-i", input.getPath(), "-o", unsorted.getPath(), "-u"});
-    try (SamReader r = SamReaderFactory.makeDefault().open(new File(unsorted, "in_rmdup.bam"))) {
+    try (SamReader r = SamReaderFactory.makeDefault().open(new File(unsorted, "in_rmdup.bam").toPath())) {
       assertEquals(SAMFileHeader.SortOrder.unsorted, r.getFileHeader().getSortOrder());
     }
   }
