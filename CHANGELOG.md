@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.13.0] - unreleased
+## [0.13.0] - 2026-12-11
 
 This release fixes several bugs that affect results, so output can differ from 0.12.9. Please read
 "Changes to results" before upgrading a pipeline.
