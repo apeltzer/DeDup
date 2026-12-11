@@ -347,8 +347,8 @@ public class RMDupper{
             }
 
             this.dupStats.total++;
-            //Do the same for mapped reads
-            if(! curr.getReadUnmappedFlag()){
+            //Do the same for mapped reads, counting each read once (its primary alignment)
+            if(! curr.getReadUnmappedFlag() && ! curr.isSecondaryOrSupplementary()){
                 this.dupStats.mapped_reads++;
             }
             if(this.dupStats.total % 100000 == 0){
@@ -362,7 +362,9 @@ public class RMDupper{
 
     public static void queueOrOutput (DupStats dupStats, OccurenceCounterMerged occurenceCounterMerged, SAMFileWriter outputSam, Boolean allReadsAsMerged, PriorityQueue<ImmutableTriple<Integer, Integer, SAMRecord>> recordBuffer, PriorityQueue<ImmutableTriple<Integer, Integer, SAMRecord>> duplicateBuffer, Set<String> discardSet, SAMRecord curr) {
         //Don't do anything with unmapped reads, just write them into the output!
-        if (curr.getReadUnmappedFlag()) {
+        //Secondary and supplementary alignments are not molecules of their own and share the
+        //read name of their primary alignment: pass them through without deduplicating (issue #25).
+        if (curr.getReadUnmappedFlag() || curr.isSecondaryOrSupplementary()) {
           outputSam.addAlignment(curr);
         } else {
             if ( recordBuffer.size() > 0 && recordBuffer.peek().middle < curr.getAlignmentStart() ) {
