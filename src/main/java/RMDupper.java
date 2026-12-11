@@ -211,9 +211,11 @@ public class RMDupper{
             //Check whether we have a directory as output path, else produce error message and quit!
 
             File f = new File(outputpath);
+            f.mkdirs(); // create the output folder, and its parents, if needed (issue #12)
             if(!f.isDirectory()) {
-                System.err.println("The output folder should be a folder and not a file!");
-                System.exit(0);
+                System.err.println(f.exists() ? "The output path " + outputpath + " exists and is not a folder"
+                    : "Could not create the output folder " + outputpath);
+                System.exit(1);
             }
 
             File inputFile = new File(input);
