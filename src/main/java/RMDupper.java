@@ -201,6 +201,7 @@ public class RMDupper{
         if (piped) {
             RMDupper rmdup = new RMDupper(System.in, System.out, merged, unsorted);
             rmdup.readSAMFile();
+            rmdup.finish(); // flushes the SAM written to stdout (issue #41)
 
             System.err.println("We are in piping mode!");
             System.err.println("Total reads: " + rmdup.dupStats.total + "\n");
