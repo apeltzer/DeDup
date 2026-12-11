@@ -278,7 +278,9 @@ public class RMDupper{
                     metric_map.put("clusterfactor", df.format((double) 0));
                 } else {
                     metric_map.put("dup_rate", df.format((double) (rmdup.dupStats.removed_merged + rmdup.dupStats.removed_reverse + rmdup.dupStats.removed_forward) / (double) rmdup.dupStats.mapped_reads));
-                    metric_map.put("clusterfactor", df.format( (1.0 + (rmdup.dupStats.removed_merged + rmdup.dupStats.removed_reverse + rmdup.dupStats.removed_forward) / (double) rmdup.dupStats.mapped_reads)));
+                    // Cluster factor: mapped reads before deduplication / mapped reads after it (issue #20)
+                    long retained = rmdup.dupStats.mapped_reads - (rmdup.dupStats.removed_merged + rmdup.dupStats.removed_reverse + rmdup.dupStats.removed_forward);
+                    metric_map.put("clusterfactor", df.format(retained > 0 ? (double) rmdup.dupStats.mapped_reads / (double) retained : 0.0));
                 }
 
                 json_map.put("metrics", metric_map);
