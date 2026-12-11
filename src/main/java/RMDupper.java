@@ -22,6 +22,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.text.DecimalFormat;
+import java.text.DecimalFormatSymbols;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
@@ -198,7 +199,7 @@ public class RMDupper{
             System.err.println(e.getMessage());
             System.exit(1);
         }
-        DecimalFormat df = new DecimalFormat("##.##");
+        DecimalFormat df = new DecimalFormat("##.##", DecimalFormatSymbols.getInstance(Locale.ROOT)); // always a decimal point (issue #46)
 
         if (piped) {
             RMDupper rmdup = new RMDupper(System.in, System.out, merged, unsorted);
