@@ -271,7 +271,8 @@ public class RMDupper{
                 bfw.write("Merged removed: " + rmdup.dupStats.removed_merged + "\n");
                 bfw.write("Total removed: " + (rmdup.dupStats.removed_forward + rmdup.dupStats.removed_merged
                     + rmdup.dupStats.removed_reverse) + "\n");
-                bfw.write("Duplication Rate: " + df.format((double) (rmdup.dupStats.removed_merged + rmdup.dupStats.removed_reverse + rmdup.dupStats.removed_forward) / (double) rmdup.dupStats.mapped_reads));
+                bfw.write("Duplication Rate: " + df.format(rmdup.dupStats.mapped_reads == 0 ? 0.0 // no NaN without mapped reads (issue #28)
+                    : (double) (rmdup.dupStats.removed_merged + rmdup.dupStats.removed_reverse + rmdup.dupStats.removed_forward) / (double) rmdup.dupStats.mapped_reads));
                 bfw.flush();
                 bfw.close();
 
