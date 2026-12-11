@@ -58,6 +58,7 @@ public class RMDupper{
     private final Boolean allReadsAsMerged;
     private final SamReader inputSam;
     private final SAMFileWriter outputSam;
+    private final CoordinateOrderedWriter orderedOutput; // null when writing unsorted output
     private final DupStats dupStats = new DupStats();
     private OccurenceCounterMerged oc = new OccurenceCounterMerged();
 
@@ -103,28 +104,29 @@ public class RMDupper{
 
     public RMDupper(File inputFile, File outputFile, Boolean merged, Boolean unsorted) {
         inputSam = SamReaderFactory.make().enable(SamReaderFactory.Option.DONT_MEMORY_MAP_INDEX).validationStringency(ValidationStringency.LENIENT).open(inputFile);
-      if ( unsorted ) {
-        outputSam = new SAMFileWriterFactory().makeSAMOrBAMWriter(inputSam.getFileHeader(), false, outputFile);
-      } else {
-        SAMFileHeader outputSamFileHeader = inputSam.getFileHeader().clone();
-        outputSamFileHeader.setSortOrder(SAMFileHeader.SortOrder.unsorted);
-        outputSam = new SAMFileWriterFactory().makeSAMOrBAMWriter(outputSamFileHeader, false, outputFile);
-      }
+        SAMFileWriter writer = new SAMFileWriterFactory().makeSAMOrBAMWriter(outputHeader(inputSam, unsorted), true, outputFile);
+        orderedOutput = unsorted ? null : new CoordinateOrderedWriter(writer);
+        outputSam = unsorted ? writer : orderedOutput;
         allReadsAsMerged = merged;
     }
 
 
     public RMDupper(InputStream in, OutputStream out, Boolean merged, Boolean unsorted) {
         inputSam = SamReaderFactory.make().enable(SamReaderFactory.Option.DONT_MEMORY_MAP_INDEX).validationStringency(ValidationStringency.LENIENT).open(SamInputResource.of(in));
-        if ( unsorted )
-        {
-            outputSam = new SAMFileWriterFactory().makeSAMWriter(inputSam.getFileHeader(), false, out);
-        } else {
-            SAMFileHeader outputSamFileHeader = inputSam.getFileHeader().clone();
-            outputSamFileHeader.setSortOrder(SAMFileHeader.SortOrder.unsorted);
-            outputSam = new SAMFileWriterFactory().makeSAMWriter(outputSamFileHeader, false, out);
-        }
+        SAMFileWriter writer = new SAMFileWriterFactory().makeSAMWriter(outputHeader(inputSam, unsorted), true, out);
+        orderedOutput = unsorted ? null : new CoordinateOrderedWriter(writer);
+        outputSam = unsorted ? writer : orderedOutput;
         allReadsAsMerged = merged;
+    }
+
+    /**
+     * Output is coordinate-sorted unless unsorted output is asked for (issue #26). The writer is
+     * created as presorted, so htsjdk checks the order instead of sorting again.
+     */
+    private static SAMFileHeader outputHeader(SamReader inputSam, Boolean unsorted) {
+        SAMFileHeader header = inputSam.getFileHeader().clone();
+        header.setSortOrder(unsorted ? SAMFileHeader.SortOrder.unsorted : SAMFileHeader.SortOrder.coordinate);
+        return header;
     }
 
 
@@ -173,7 +175,7 @@ public class RMDupper{
                 System.exit(0);
             }
           if (cmd.hasOption('u')){
-            unsorted = false;
+            unsorted = true;
           }
         } catch (ParseException e) {
             helpformatter.printHelp(CLASS_NAME, options);
@@ -335,6 +337,8 @@ public class RMDupper{
         while (it.hasNext()) {
             SAMRecord curr = (SAMRecord) it.next();
             if ( curr.getReferenceName() == SAMRecord.NO_ALIGNMENT_REFERENCE_NAME ) {
+                // Reads without a position come last in sorted input: resolve the mapped reads first
+                flushQueue (this.dupStats, this.oc, this.outputSam, this.allReadsAsMerged, recordBuffer, duplicateBuffer, discardSet);
                 this.outputSam.addAlignment(curr);
             } else {
                 if ( referenceName == curr.getReferenceName() ) {
@@ -343,6 +347,12 @@ public class RMDupper{
                     flushQueue (this.dupStats, this.oc, this.outputSam, this.allReadsAsMerged, recordBuffer, duplicateBuffer, discardSet);
                     queueOrOutput (this.dupStats, this.oc, this.outputSam, this.allReadsAsMerged, recordBuffer, duplicateBuffer, discardSet, curr);
                     referenceName = curr.getReferenceName();
+                }
+                if ( this.orderedOutput != null ) {
+                    // Nothing written from now on starts before the next input read or an undecided read
+                    int watermark = curr.getAlignmentStart();
+                    if ( !recordBuffer.isEmpty() ) { watermark = Math.min(watermark, recordBuffer.peek().left); }
+                    this.orderedOutput.releaseBefore(curr.getReferenceIndex(), watermark);
                 }
             }
 
