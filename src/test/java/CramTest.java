@@ -25,7 +25,7 @@ import org.junit.rules.TemporaryFolder;
 
 import main.java.RMDupper;
 
-/** CRAM input with a reference FASTA, and CRAM output for CRAM input (issue #8). */
+/** CRAM 3.0 and 3.1 input with a reference FASTA, and CRAM output for CRAM input (issues #8, #60). */
 public class CramTest {
 
   @Rule
@@ -38,7 +38,7 @@ public class CramTest {
   private static Set<String> names(File alignments, File reference) throws IOException {
     Set<String> result = new HashSet<>();
     SamReaderFactory factory = SamReaderFactory.make().validationStringency(ValidationStringency.LENIENT);
-    try (SamReader reader = (reference == null ? factory : factory.referenceSequence(reference.toPath())).open(alignments)) {
+    try (SamReader reader = (reference == null ? factory : factory.referenceSequence(reference.toPath())).open(alignments.toPath())) {
       for (SAMRecord r : reader) {
         result.add(r.getReadName());
       }
@@ -46,21 +46,33 @@ public class CramTest {
     return result;
   }
 
-  @Test
-  public void cramInputGivesTheSameReadsAsCramOutput() throws Exception {
+  /** Runs DeDup on a CRAM test file; the output must be CRAM with the same reads as the BAM run. */
+  private void cramInputGivesCramOutput(String cramResource) throws Exception {
     File reference = resource("/ParatyphiC.fasta");
-    File cramOut = tmp.newFolder("cram");
-    RMDupper.main(new String[] {"-i", resource("/stack_test.cram").getPath(), "-o", cramOut.getPath(), "-r", reference.getPath()});
-    File bamOut = tmp.newFolder("bam");
+    File cramOut = tmp.newFolder();
+    RMDupper.main(new String[] {"-i", resource(cramResource).getPath(), "-o", cramOut.getPath(), "-r", reference.getPath()});
+    File bamOut = tmp.newFolder();
     RMDupper.main(new String[] {"-i", resource("/stack_test.bam").getPath(), "-o", bamOut.getPath()});
 
-    File cram = new File(cramOut, "stack_test_rmdup.cram");
+    String base = cramResource.substring(1).replace(".cram", "");
+    File cram = new File(cramOut, base + "_rmdup.cram");
     assertTrue("CRAM output written", cram.isFile());
-    assertFalse("no BAM output for CRAM input", new File(cramOut, "stack_test_rmdup.bam").exists());
+    assertFalse("no BAM output for CRAM input", new File(cramOut, base + "_rmdup.bam").exists());
     Set<String> fromCram = names(cram, reference);
     assertEquals(names(new File(bamOut, "stack_test_rmdup.bam"), null), fromCram);
     assertEquals(Data.RMDupperTest__stack_expectedReadNames, fromCram);
-    assertTrue("log written", new File(cramOut, "stack_test.log").isFile());
+    assertTrue("log written", new File(cramOut, base + ".log").isFile());
+  }
+
+  @Test
+  public void cram30InputGivesCramOutput() throws Exception {
+    cramInputGivesCramOutput("/stack_test.cram");
+  }
+
+  /** CRAM 3.1, the default of samtools 1.25, needs htsjdk 4 or later (issue #60). */
+  @Test
+  public void cram31InputGivesCramOutput() throws Exception {
+    cramInputGivesCramOutput("/stack_test_v31.cram");
   }
 
   @Test
@@ -75,22 +87,22 @@ public class CramTest {
   }
 
   @Test
-  public void cramThreeOneExplainsHowToConvert() {
-    // only the CRAM file definition is looked at: "CRAM", major 3, minor 1
-    byte[] cram31 = {'C', 'R', 'A', 'M', 3, 1, 0, 0, 0, 0};
+  public void cramFourExplainsHowToConvert() {
+    // only the CRAM file definition is looked at: "CRAM", major 4, minor 0
+    byte[] cram40 = {'C', 'R', 'A', 'M', 4, 0, 0, 0, 0, 0};
     try {
-      new RMDupper(new ByteArrayInputStream(cram31), new ByteArrayOutputStream(), false, false, null);
-      fail("expected CRAM 3.1 to be refused");
+      new RMDupper(new ByteArrayInputStream(cram40), new ByteArrayOutputStream(), false, false, null);
+      fail("expected CRAM 4.0 to be refused");
     } catch (IllegalArgumentException e) {
-      assertTrue(e.getMessage(), e.getMessage().contains("CRAM 3.1 is not supported"));
-      assertTrue(e.getMessage(), e.getMessage().contains("version=3.0"));
+      assertTrue(e.getMessage(), e.getMessage().contains("CRAM 4.0 is not supported"));
+      assertTrue(e.getMessage(), e.getMessage().contains("version=3.1"));
     }
   }
 
   @Test
   public void pipedCramInput() throws Exception {
     ByteArrayOutputStream out = new ByteArrayOutputStream();
-    try (InputStream in = new FileInputStream(resource("/stack_test.cram"))) {
+    try (InputStream in = new FileInputStream(resource("/stack_test_v31.cram"))) {
       RMDupper rmdup = new RMDupper(in, out, false, false, resource("/ParatyphiC.fasta"));
       rmdup.readSAMFile();
       rmdup.finish();

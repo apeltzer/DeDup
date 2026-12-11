@@ -24,12 +24,14 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.UncheckedIOException;
+import java.nio.file.Path;
 import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import htsjdk.samtools.*;
+import htsjdk.samtools.util.Log;
 import java.util.*;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -139,16 +141,16 @@ public class RMDupper{
      *                  .cram is written as CRAM (issue #8).
      */
     public RMDupper(File inputFile, File outputFile, Boolean merged, Boolean unsorted, File reference) {
-        File ref = effectiveReference(reference);
-        inputSam = readerFactory(ref).open(inputFile);
+        Path ref = effectiveReference(reference);
+        inputSam = readerFactory(ref).open(inputFile.toPath());
         boolean cramOutput = outputFile.getName().endsWith(".cram");
         if ( ref == null && (inputSam.type() == SamReader.Type.CRAM_TYPE || cramOutput) ) {
             throw new IllegalArgumentException(NEEDS_REFERENCE);
         }
         SAMFileHeader header = outputHeader(inputSam, unsorted);
         SAMFileWriter writer = cramOutput
-            ? new SAMFileWriterFactory().makeCRAMWriter(header, true, outputFile.toPath(), ref.toPath())
-            : new SAMFileWriterFactory().makeSAMOrBAMWriter(header, true, outputFile);
+            ? new SAMFileWriterFactory().makeCRAMWriter(header, true, outputFile.toPath(), ref)
+            : new SAMFileWriterFactory().makeSAMOrBAMWriter(header, true, outputFile.toPath());
         orderedOutput = unsorted ? null : new CoordinateOrderedWriter(writer);
         outputSam = unsorted ? writer : orderedOutput;
         allReadsAsMerged = merged;
@@ -160,7 +162,7 @@ public class RMDupper{
 
     /** Piped mode: SAM, BAM or CRAM in (CRAM needs the reference), SAM out. */
     public RMDupper(InputStream in, OutputStream out, Boolean merged, Boolean unsorted, File reference) {
-        File ref = effectiveReference(reference);
+        Path ref = effectiveReference(reference);
         InputStream input = in.markSupported() ? in : new BufferedInputStream(in);
         try {
             checkCramVersion(input);
@@ -179,13 +181,13 @@ public class RMDupper{
 
     private static final String NEEDS_REFERENCE = "CRAM needs the reference FASTA it was written against: give it with -r/--reference";
 
-    private static File effectiveReference(File reference) {
-        return reference != null ? reference : Defaults.REFERENCE_FASTA;
+    private static Path effectiveReference(File reference) {
+        return reference != null ? reference.toPath() : Defaults.REFERENCE_FASTA;
     }
 
-    private static SamReaderFactory readerFactory(File reference) {
+    private static SamReaderFactory readerFactory(Path reference) {
         SamReaderFactory factory = SamReaderFactory.make().enable(SamReaderFactory.Option.DONT_MEMORY_MAP_INDEX).validationStringency(ValidationStringency.LENIENT);
-        return reference == null ? factory : factory.referenceSequence(reference.toPath());
+        return reference == null ? factory : factory.referenceSequence(reference);
     }
 
     /** True if the file is a CRAM file that htsjdk can read. */
@@ -193,23 +195,23 @@ public class RMDupper{
         try (InputStream in = new BufferedInputStream(new FileInputStream(input))) {
             checkCramVersion(in);
         }
-        try (SamReader reader = readerFactory(effectiveReference(reference)).open(input)) {
+        try (SamReader reader = readerFactory(effectiveReference(reference)).open(input.toPath())) {
             return reader.type() == SamReader.Type.CRAM_TYPE;
         }
     }
 
     /**
-     * htsjdk 3 reads CRAM up to version 3.0, but recent samtools versions write CRAM 3.1. Says how
-     * to convert instead of htsjdk's bare "not supported". The stream must support mark/reset.
+     * htsjdk reads CRAM up to version 3.1 (issue #60). Refuses newer versions, such as the experimental
+     * CRAM 4.0, with a message that says how to convert. The stream must support mark/reset.
      */
     private static void checkCramVersion(InputStream in) throws IOException {
         in.mark(6);
         byte[] head = in.readNBytes(6);
         in.reset();
         boolean cram = head.length == 6 && head[0] == 'C' && head[1] == 'R' && head[2] == 'A' && head[3] == 'M';
-        if ( cram && (head[4] > 3 || (head[4] == 3 && head[5] > 0)) ) {
-            throw new IllegalArgumentException("CRAM " + head[4] + "." + head[5] + " is not supported, only CRAM 3.0 and older: convert with"
-                + " 'samtools view -C --output-fmt-option version=3.0 -T <reference.fa> -o <out.cram> <in.cram>'");
+        if ( cram && (head[4] > 3 || (head[4] == 3 && head[5] > 1)) ) {
+            throw new IllegalArgumentException("CRAM " + head[4] + "." + head[5] + " is not supported, only CRAM 3.1 and older: convert with"
+                + " 'samtools view -C --output-fmt-option version=3.1 -T <reference.fa> -o <out.cram> <in.cram>'");
         }
     }
 
@@ -225,6 +227,7 @@ public class RMDupper{
 
 
     static void run(String[] args) throws IOException {
+        Log.setGlobalLogLevel(Log.LogLevel.WARNING); // no htsjdk INFO lines on stderr
         System.err.println("DeDup v" + VERSION);
         // the command line parameters
         Options helpOptions = new Options();

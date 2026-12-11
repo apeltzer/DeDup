@@ -47,8 +47,9 @@ This release fixes several bugs that affect results, so output can differ from 0
 ### Added
 
 - **CRAM input**, with the new `-r`/`--reference` option for the reference FASTA. CRAM input gives CRAM output
-  (`<name>_rmdup.cram`); piped mode reads CRAM and writes SAM as before. CRAM up to version 3.0 is supported;
-  for CRAM 3.1 DeDup says how to convert the file. ([#8](https://github.com/apeltzer/DeDup/issues/8))
+  (`<name>_rmdup.cram`, CRAM 3.1); piped mode reads CRAM and writes SAM as before. CRAM 3.0 and 3.1, the
+  default of current samtools, are read. ([#8](https://github.com/apeltzer/DeDup/issues/8),
+  [#60](https://github.com/apeltzer/DeDup/issues/60))
 
 ### Fixed
 
@@ -72,13 +73,16 @@ This release fixes several bugs that affect results, so output can differ from 0
   overlaps it, so very deep contigs such as chrM took quadratic time; now only reads with the same alignment
   start or end are compared. 1M reads on a 16.5 kb contig: 65 s before, 2 s now.
   ([#9](https://github.com/apeltzer/DeDup/issues/9))
+- BAM output is compressed with libdeflate through htsjdk 6: 10M reads take 8.6 s instead of 13.0 s.
+  ([#60](https://github.com/apeltzer/DeDup/issues/60))
 
 ### Build and documentation
 
-- Requires Java 11 or later, as 0.12.9 did.
+- **Requires Java 17 or later**; 0.12.9 ran on Java 11. htsjdk 6, which reads CRAM 3.1, needs Java 17.
+  ([#60](https://github.com/apeltzer/DeDup/issues/60))
 - The release jar no longer bundles test classes or JUnit; dependencies are pinned and a Gradle wrapper is
   included. ([#30](https://github.com/apeltzer/DeDup/issues/30))
-- CI runs on GitHub Actions with Java 11, 17 and 21. ([#31](https://github.com/apeltzer/DeDup/issues/31))
+- CI runs on GitHub Actions with Java 17 and 21. ([#31](https://github.com/apeltzer/DeDup/issues/31))
 - The user guide documents the duplicate rules, all options, the output files and their metrics, piped mode
   and the exit status. ([#32](https://github.com/apeltzer/DeDup/issues/32))
 - The user guide explains how to use DeDup on single-end data, and how to check single-end data that was
