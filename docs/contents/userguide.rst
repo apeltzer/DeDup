@@ -22,7 +22,13 @@ or download ``DeDup-<version>.jar`` from the GitHub releases and run it with ``j
 Input
 -----
 
-DeDup reads a **coordinate-sorted** BAM or SAM file (``samtools sort``).
+DeDup reads a **coordinate-sorted** BAM, SAM or CRAM file (``samtools sort``).
+
+CRAM input needs the reference FASTA it was written against, with its ``.fai`` index: give it with
+``-r``/``--reference``. DeDup reads CRAM up to version 3.0. Recent samtools versions write CRAM 3.1 by default;
+convert such files first::
+
+   samtools view -C --output-fmt-option version=3.0 -T reference.fa -o sample.v30.cram sample.cram
 
 Unless ``-m`` is given, every mapped read name must start with a prefix that says what kind of read it is:
 
@@ -75,7 +81,8 @@ File mode
 input file without its last extension (``sample.sorted.bam`` gives ``sample.sorted_rmdup.bam``, and so on):
 
 ``<name>_rmdup.bam``
-   The deduplicated reads, coordinate-sorted (``SO:coordinate``) unless ``-u`` is given.
+   The deduplicated reads, coordinate-sorted (``SO:coordinate``) unless ``-u`` is given. For CRAM input this is
+   ``<name>_rmdup.cram``, a CRAM 3.0 file written against the same reference.
 
 ``<name>.log``
    Read counts: ``Total reads`` (all records), ``Mapped reads`` (primary mapped reads), ``Forward removed``,
@@ -96,7 +103,8 @@ input file without its last extension (``sample.sorted.bam`` gives ``sample.sort
 Piped mode
 ^^^^^^^^^^
 
-Without ``-i``, DeDup reads BAM or SAM from standard input and writes uncompressed SAM to standard output.
+Without ``-i``, DeDup reads BAM, SAM or CRAM (with ``-r``) from standard input and writes uncompressed SAM to
+standard output.
 Statistics go to standard error, and ``-o`` is ignored:
 
 .. code-block:: bash
@@ -108,7 +116,8 @@ Options
 
 .. code-block:: text
 
-   -i, --input FILE    coordinate-sorted BAM or SAM input; read from stdin if not given
+   -i, --input FILE    coordinate-sorted BAM, SAM or CRAM input; read from stdin if not given
+   -r, --reference FA  reference FASTA (with .fai index) for CRAM input; CRAM input gives CRAM output
    -o, --output DIR    output folder, created if needed; required with -i
    -m, --merged        treat all reads as merged: compare both ends and the strand, ignore name prefixes
    -u, --unsorted      write reads as they are resolved, without sorting (SO:unsorted)

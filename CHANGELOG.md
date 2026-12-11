@@ -44,6 +44,12 @@ This release fixes several bugs that affect results, so output can differ from 0
 - The `.log` reports `Duplication Rate: 0` instead of `NaN` when no reads are mapped.
   ([#28](https://github.com/apeltzer/DeDup/issues/28))
 
+### Added
+
+- **CRAM input**, with the new `-r`/`--reference` option for the reference FASTA. CRAM input gives CRAM output
+  (`<name>_rmdup.cram`); piped mode reads CRAM and writes SAM as before. CRAM up to version 3.0 is supported;
+  for CRAM 3.1 DeDup says how to convert the file. ([#8](https://github.com/apeltzer/DeDup/issues/8))
+
 ### Fixed
 
 - Piped mode (no `-i`) lost the end of its output on stdout; small inputs gave only a header.
