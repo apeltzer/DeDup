@@ -50,7 +50,11 @@ This release fixes several bugs that affect results, so output can differ from 0
 
 - Up to about 7× faster on deep or piled-up data, with the same memory use: the read buffer now shrinks after
   a pileup ([#22](https://github.com/apeltzer/DeDup/issues/22)), and the duplicate rules are checked with
-  bit masks ([#23](https://github.com/apeltzer/DeDup/issues/23)). See [#9](https://github.com/apeltzer/DeDup/issues/9).
+  bit masks ([#23](https://github.com/apeltzer/DeDup/issues/23)).
+- Run time now grows linearly with coverage depth. Each read was compared with every buffered read that
+  overlaps it, so very deep contigs such as chrM took quadratic time; now only reads with the same alignment
+  start or end are compared. 1M reads on a 16.5 kb contig: 65 s before, 2 s now.
+  ([#9](https://github.com/apeltzer/DeDup/issues/9))
 
 ### Build and documentation
 
