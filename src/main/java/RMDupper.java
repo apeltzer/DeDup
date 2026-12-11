@@ -368,6 +368,11 @@ public class RMDupper{
             if ( recordBuffer.size() > 0 && recordBuffer.peek().middle < curr.getAlignmentStart() ) {
                 checkForDuplication(dupStats, occurenceCounterMerged, outputSam, allReadsAsMerged, recordBuffer, duplicateBuffer, discardSet);
             }
+            // Check the read type prefix once, as the read enters the buffer (issue #29)
+            String readName = curr.getReadName();
+            if ( !allReadsAsMerged && !(readName.startsWith("M_") || readName.startsWith("F_") || readName.startsWith("R_")) ) {
+                throw new IllegalArgumentException("read '" + readName + "' has no M_/F_/R_ prefix; use -m/--merged if all reads are merged");
+            }
             recordBuffer.add (new ImmutableTriple<Integer, Integer, SAMRecord>(curr.getAlignmentStart(), curr.getAlignmentEnd(), curr));
         }
     }
