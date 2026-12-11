@@ -6,6 +6,11 @@
 Welcome to DeDup's documentation!
 =================================
 
+.. important::
+
+   DeDup is no longer developed. Its successor is `dedup-rs <https://github.com/apeltzer/dedup-rs>`_,
+   a Rust port of DeDup 0.13.0 with the same results and the same command line.
+
 Contents:
 
 .. toctree::

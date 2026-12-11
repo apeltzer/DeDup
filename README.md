@@ -1,4 +1,12 @@
 # DeDup
+
+> [!IMPORTANT]
+> **DeDup is no longer developed, and this repository is archived.** Its successor is
+> [dedup-rs](https://github.com/apeltzer/dedup-rs), a Rust port of DeDup 0.13.0 with the same
+> results and the same command line. It is 4 to 6 times faster and needs a few MB of memory.
+> DeDup stays available from its [releases](https://github.com/apeltzer/DeDup/releases) and
+> from Bioconda.
+
 A merged read deduplication tool capable to perform merged read deduplication on paired-end sequencing data of BAM, SAM or CRAM files. 
 
 [![CI](https://github.com/apeltzer/DeDup/actions/workflows/ci.yml/badge.svg)](https://github.com/apeltzer/DeDup/actions/workflows/ci.yml)
