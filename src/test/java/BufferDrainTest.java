@@ -3,22 +3,16 @@ package test.java;
 import static org.junit.Assert.assertEquals;
 
 import java.io.ByteArrayOutputStream;
-import java.util.Comparator;
-import java.util.HashSet;
-import java.util.PriorityQueue;
-import java.util.Set;
 
 import htsjdk.samtools.SAMFileHeader;
 import htsjdk.samtools.SAMFileWriter;
 import htsjdk.samtools.SAMFileWriterFactory;
 import htsjdk.samtools.SAMRecord;
 import htsjdk.samtools.SAMSequenceRecord;
-import org.apache.commons.lang3.tuple.ImmutableTriple;
 import org.junit.Test;
 
 import main.java.RMDupper;
-import main.java.SAMRecordPositionAndQualityComparator;
-import main.java.SAMRecordQualityComparator;
+import main.java.ReadBuffer;
 import main.java.datastructure.DupStats;
 import main.java.datastructure.OccurenceCounterMerged;
 
@@ -41,11 +35,7 @@ public class BufferDrainTest {
     SAMFileHeader header = new SAMFileHeader();
     header.addSequence(new SAMSequenceRecord("chr1", 1000000));
     SAMFileWriter out = new SAMFileWriterFactory().makeSAMWriter(header, true, new ByteArrayOutputStream());
-    PriorityQueue<ImmutableTriple<Integer, Integer, SAMRecord>> recordBuffer = new PriorityQueue<>(
-        Comparator.comparing(ImmutableTriple<Integer, Integer, SAMRecord>::getRight, new SAMRecordPositionAndQualityComparator()));
-    PriorityQueue<ImmutableTriple<Integer, Integer, SAMRecord>> duplicateBuffer = new PriorityQueue<>(
-        Comparator.comparing(ImmutableTriple<Integer, Integer, SAMRecord>::getRight, new SAMRecordQualityComparator().reversed()));
-    Set<String> discardSet = new HashSet<>();
+    ReadBuffer recordBuffer = new ReadBuffer();
     DupStats stats = new DupStats();
     OccurenceCounterMerged hist = new OccurenceCounterMerged();
 
@@ -53,12 +43,12 @@ public class BufferDrainTest {
     int n = 0;
     for (int i = 0; i < 1000; i++) {
       SAMRecord r = read(header, "M_pile" + (n++), 1000 + i / 20, 30 + (i % 20) * 3);
-      RMDupper.queueOrOutput(stats, hist, out, Boolean.TRUE, recordBuffer, duplicateBuffer, discardSet, r);
+      RMDupper.queueOrOutput(stats, hist, out, Boolean.TRUE, recordBuffer, r);
     }
     // then sparse, non-overlapping reads
     for (int j = 0; j < 300; j++) {
       SAMRecord r = read(header, "M_tail" + (n++), 5000 + 200 * j, 50);
-      RMDupper.queueOrOutput(stats, hist, out, Boolean.TRUE, recordBuffer, duplicateBuffer, discardSet, r);
+      RMDupper.queueOrOutput(stats, hist, out, Boolean.TRUE, recordBuffer, r);
       assertEquals("only the newest read may remain buffered", 1, recordBuffer.size());
     }
     assertEquals(0, stats.removed_merged);

@@ -41,7 +41,6 @@ import org.apache.commons.cli.CommandLineParser;
 import org.apache.commons.cli.HelpFormatter;
 import org.apache.commons.cli.Options;
 import org.apache.commons.cli.ParseException;
-import org.apache.commons.lang3.tuple.ImmutableTriple;
 
 /**
  * DeDup Tool for Duplicate Removal of short read duplicates in BAM/SAM Files.
@@ -344,18 +343,7 @@ public class RMDupper{
      * R/F Flags are simply written into output File, also other "non-flagged" ones.
      */
     public void readSAMFile() {
-        Comparator<SAMRecord> samRecordComparatorForRecordBuffer = new SAMRecordPositionAndQualityComparator();
-        Comparator<SAMRecord> samRecordComparatorForDuplicateBuffer;
-
-        if ( this.allReadsAsMerged ) {
-          samRecordComparatorForDuplicateBuffer = new SAMRecordQualityComparator();
-        } else {
-          samRecordComparatorForDuplicateBuffer = new SAMRecordQualityComparatorPreferMerged();
-        }
-
-        PriorityQueue<ImmutableTriple<Integer, Integer, SAMRecord>> recordBuffer = new PriorityQueue<ImmutableTriple<Integer, Integer, SAMRecord>>(1000, Comparator.comparing(ImmutableTriple<Integer, Integer, SAMRecord>::getRight, samRecordComparatorForRecordBuffer));
-        PriorityQueue<ImmutableTriple<Integer, Integer, SAMRecord>> duplicateBuffer = new PriorityQueue<ImmutableTriple<Integer, Integer, SAMRecord>>(1000, Comparator.comparing(ImmutableTriple<Integer, Integer, SAMRecord>::getRight, samRecordComparatorForDuplicateBuffer.reversed()));
-        Set<String> discardSet = new HashSet<String>(1000);
+        ReadBuffer recordBuffer = new ReadBuffer();
         String referenceName = SAMRecord.NO_ALIGNMENT_REFERENCE_NAME;
 
         Iterator it = inputSam.iterator();
@@ -363,20 +351,20 @@ public class RMDupper{
             SAMRecord curr = (SAMRecord) it.next();
             if ( curr.getReferenceName() == SAMRecord.NO_ALIGNMENT_REFERENCE_NAME ) {
                 // Reads without a position come last in sorted input: resolve the mapped reads first
-                flushQueue (this.dupStats, this.oc, this.outputSam, this.allReadsAsMerged, recordBuffer, duplicateBuffer, discardSet);
+                flushQueue (this.dupStats, this.oc, this.outputSam, this.allReadsAsMerged, recordBuffer);
                 this.outputSam.addAlignment(curr);
             } else {
                 if ( referenceName == curr.getReferenceName() ) {
-                    queueOrOutput (this.dupStats, this.oc, this.outputSam, this.allReadsAsMerged, recordBuffer, duplicateBuffer, discardSet, curr);
+                    queueOrOutput (this.dupStats, this.oc, this.outputSam, this.allReadsAsMerged, recordBuffer, curr);
                 } else {
-                    flushQueue (this.dupStats, this.oc, this.outputSam, this.allReadsAsMerged, recordBuffer, duplicateBuffer, discardSet);
-                    queueOrOutput (this.dupStats, this.oc, this.outputSam, this.allReadsAsMerged, recordBuffer, duplicateBuffer, discardSet, curr);
+                    flushQueue (this.dupStats, this.oc, this.outputSam, this.allReadsAsMerged, recordBuffer);
+                    queueOrOutput (this.dupStats, this.oc, this.outputSam, this.allReadsAsMerged, recordBuffer, curr);
                     referenceName = curr.getReferenceName();
                 }
                 if ( this.orderedOutput != null ) {
                     // Nothing written from now on starts before the next input read or an undecided read
                     int watermark = curr.getAlignmentStart();
-                    if ( !recordBuffer.isEmpty() ) { watermark = Math.min(watermark, recordBuffer.peek().left); }
+                    if ( !recordBuffer.isEmpty() ) { watermark = Math.min(watermark, recordBuffer.peek().start); }
                     this.orderedOutput.releaseBefore(curr.getReferenceIndex(), watermark);
                 }
             }
@@ -392,10 +380,10 @@ public class RMDupper{
                 }
             }
         }
-        flushQueue(this.dupStats, this.oc, this.outputSam, this.allReadsAsMerged, recordBuffer, duplicateBuffer, discardSet);
+        flushQueue(this.dupStats, this.oc, this.outputSam, this.allReadsAsMerged, recordBuffer);
     }
 
-    public static void queueOrOutput (DupStats dupStats, OccurenceCounterMerged occurenceCounterMerged, SAMFileWriter outputSam, Boolean allReadsAsMerged, PriorityQueue<ImmutableTriple<Integer, Integer, SAMRecord>> recordBuffer, PriorityQueue<ImmutableTriple<Integer, Integer, SAMRecord>> duplicateBuffer, Set<String> discardSet, SAMRecord curr) {
+    public static void queueOrOutput (DupStats dupStats, OccurenceCounterMerged occurenceCounterMerged, SAMFileWriter outputSam, Boolean allReadsAsMerged, ReadBuffer recordBuffer, SAMRecord curr) {
         //Don't do anything with unmapped reads, just write them into the output!
         //Secondary and supplementary alignments are not molecules of their own and share the
         //read name of their primary alignment: pass them through without deduplicating (issue #25).
@@ -405,154 +393,104 @@ public class RMDupper{
             // Resolve every buffered head that ends before this read starts: such heads cannot have
             // further duplicates. Resolving only one per incoming read let the buffer stay at the
             // size of the deepest pileup for the rest of the contig (issue #22).
-            while ( recordBuffer.size() > 0 && recordBuffer.peek().middle < curr.getAlignmentStart() ) {
-                checkForDuplication(dupStats, occurenceCounterMerged, outputSam, allReadsAsMerged, recordBuffer, duplicateBuffer, discardSet);
+            while ( recordBuffer.size() > 0 && recordBuffer.peek().end < curr.getAlignmentStart() ) {
+                checkForDuplication(dupStats, occurenceCounterMerged, outputSam, allReadsAsMerged, recordBuffer);
             }
             // Check the read type prefix once, as the read enters the buffer (issue #29)
             String readName = curr.getReadName();
             if ( !allReadsAsMerged && !(readName.startsWith("M_") || readName.startsWith("F_") || readName.startsWith("R_")) ) {
                 throw new IllegalArgumentException("read '" + readName + "' has no M_/F_/R_ prefix; use -m/--merged if all reads are merged");
             }
-            recordBuffer.add (new ImmutableTriple<Integer, Integer, SAMRecord>(curr.getAlignmentStart(), curr.getAlignmentEnd(), curr));
+            recordBuffer.add(curr);
         }
     }
 
-    public static void flushQueue (DupStats dupStats, OccurenceCounterMerged occurenceCounterMerged, SAMFileWriter outputSam, Boolean allReadsAsMerged, PriorityQueue<ImmutableTriple<Integer, Integer, SAMRecord>> recordBuffer, PriorityQueue<ImmutableTriple<Integer, Integer, SAMRecord>> duplicateBuffer, Set<String> discardSet) {
+    public static void flushQueue (DupStats dupStats, OccurenceCounterMerged occurenceCounterMerged, SAMFileWriter outputSam, Boolean allReadsAsMerged, ReadBuffer recordBuffer) {
         while ( !recordBuffer.isEmpty() ) {
-            checkForDuplication (dupStats, occurenceCounterMerged, outputSam, allReadsAsMerged, recordBuffer, duplicateBuffer, discardSet);
+            checkForDuplication (dupStats, occurenceCounterMerged, outputSam, allReadsAsMerged, recordBuffer);
         }
-        discardSet.clear();
     }
 
-    public static void checkForDuplication (DupStats dupStats, OccurenceCounterMerged occurenceCounterMerged, SAMFileWriter outputSam, Boolean allReadsAsMerged, PriorityQueue<ImmutableTriple<Integer, Integer, SAMRecord>> recordBuffer, PriorityQueue<ImmutableTriple<Integer, Integer, SAMRecord>> duplicateBuffer, Set<String> discardSet) {
+    private static final Comparator<ReadBuffer.Entry> BY_QUALITY =
+        Comparator.comparing((ReadBuffer.Entry e) -> e.record, new SAMRecordQualityComparator());
+    private static final Comparator<ReadBuffer.Entry> BY_QUALITY_PREFER_MERGED =
+        Comparator.comparing((ReadBuffer.Entry e) -> e.record, new SAMRecordQualityComparatorPreferMerged());
+
+    public static void checkForDuplication (DupStats dupStats, OccurenceCounterMerged occurenceCounterMerged, SAMFileWriter outputSam, Boolean allReadsAsMerged, ReadBuffer recordBuffer) {
         // At this point recordBuffer contains all alignments that overlap with its first entry
-        // Therefore the task here is to de-duplicate for the first entry in recordBuffer
-        duplicateBuffer.clear();
-
-        Iterator<ImmutableTriple<Integer, Integer, SAMRecord>> it = recordBuffer.iterator();
-        while (it.hasNext()) {
-          ImmutableTriple<Integer, Integer, SAMRecord> maybeDuplicate = it.next();
-
-          if ( allReadsAsMerged ) {
-            if ( recordBuffer.peek().left.equals(maybeDuplicate.left)  &&
-                 recordBuffer.peek().middle.equals(maybeDuplicate.middle) ) {
-                 duplicateBuffer.add(maybeDuplicate);
-            }
-          } else {
-            // We build a logic table
-            int testConditon = 0;
-            if ( recordBuffer.peek().right.getReadName().startsWith("M_") ) {
-              testConditon |= bit(DL.buffer_read_merged);
-            } else if ( recordBuffer.peek().right.getReadName().startsWith("F_") ) {
-              testConditon |= bit(DL.buffer_read_one);
-            } else if ( recordBuffer.peek().right.getReadName().startsWith("R_") ) {
-              testConditon |= bit(DL.buffer_read_two);
-            } else {
-              throw new RuntimeException("Unlabelled read '" + recordBuffer.peek().right.getReadName() + "' read name must start with one of M_,F_,R when not treating all reads as merged");
-            }
-
-            if ( maybeDuplicate.right.getReadName().startsWith("M_") ) {
-              testConditon |= bit(DL.maybed_read_merged);
-            } else if ( maybeDuplicate.right.getReadName().startsWith("F_") ) {
-              testConditon |= bit(DL.maybed_read_one);
-            } else if ( maybeDuplicate.right.getReadName().startsWith("R_") ) {
-              testConditon |= bit(DL.maybed_read_two);
-            } else {
-              System.err.println("Unlabelled read '" + maybeDuplicate.right.getReadName() + "' read name must start with one of M_,F_,R when not treating all reads as merged");
-            }
-
-            if ( recordBuffer.peek().left.equals(maybeDuplicate.left) ) { testConditon |= bit(DL.equal_alignment_start); }
-            if ( recordBuffer.peek().middle.equals(maybeDuplicate.middle) ) { testConditon |= bit(DL.equal_alignment_end); }
-
-            boolean duplicateIsShorterOrEqual = maybeDuplicate.middle - maybeDuplicate.left <= recordBuffer.peek().middle - recordBuffer.peek().left;
-            boolean duplicateIsLongerOrEqual = recordBuffer.peek().middle - recordBuffer.peek().left <= maybeDuplicate.middle - maybeDuplicate.left;
-
-            if ( duplicateIsShorterOrEqual ) { testConditon |= bit(DL.maybed_shorter_or_equal); }
-            if ( duplicateIsLongerOrEqual ) { testConditon |= bit(DL.maybed_longer_or_equal); }
-
-            if ( recordBuffer.peek().right.getReadNegativeStrandFlag() ) { testConditon |= bit(DL.buffer_reverse_strand); } else { testConditon |= bit(DL.buffer_forward_strand); }
-            if ( maybeDuplicate.right.getReadNegativeStrandFlag() ) { testConditon |= bit(DL.maybed_reverse_strand); } else { testConditon |= bit(DL.maybed_forward_strand); }
-
-            //System.out.println("Testing for duplication: "+testConditon);
-            //System.out.println(recordBuffer.peek().right.getReadName()+"\t"+recordBuffer.peek().right.getAlignmentStart()+"\t"+recordBuffer.peek().right.getAlignmentEnd());
-            //System.out.println(maybeDuplicate.right.getReadName()+"\t"+maybeDuplicate.right.getAlignmentStart()+"\t"+maybeDuplicate.right.getAlignmentEnd());
-
-            //for ( EnumSet<DL> match : duplicateConditionSet.stream().filter(dc -> testConditon.containsAll(dc) ).collect(Collectors.toList()) ) {
-            //  System.out.println("Match to: "+match);
-            //}
-            //for ( EnumSet<DL> match : duplicateConditionSet.stream().collect(Collectors.toList()) ) {
-            //  System.out.println("Try to match: "+match);
-            //  if ( match.containsAll(testConditon) )
-            //  {
-            //    System.out.println("success");
-            //  }
-            //}
-
-            // Test for Duplication
-            if ( isDuplicateCondition(testConditon) ) {
-              duplicateBuffer.add(maybeDuplicate);
-            }
-          }
+        // Therefore the task here is to de-duplicate for the first entry in recordBuffer.
+        // Every duplicate condition needs an equal start or an equal end, so only the reads
+        // indexed under the head's start and end are candidates (issue #9).
+        ReadBuffer.Entry head = recordBuffer.peek();
+        List<ReadBuffer.Entry> duplicates = new ArrayList<>();
+        for ( ReadBuffer.Entry maybeDuplicate : recordBuffer.withStart(head.start) ) {
+            if ( isDuplicate(head, maybeDuplicate, allReadsAsMerged) ) { duplicates.add(maybeDuplicate); }
         }
-        //START DEBUG
-/*
-System.out.println ("recordBuffer");
+        if ( !allReadsAsMerged ) {
+            for ( ReadBuffer.Entry maybeDuplicate : recordBuffer.withEnd(head.end) ) {
+                // reads with the same start were looked at above
+                if ( maybeDuplicate.start != head.start && isDuplicate(head, maybeDuplicate, false) ) { duplicates.add(maybeDuplicate); }
+            }
+        }
 
-Comparator<SAMRecord> samRecordComparatorForRecordBuffer = new SAMRecordPositionAndQualityComparator();
-Comparator<SAMRecord> samRecordComparatorForDuplicateBuffer;
+        // The head is always a duplicate of itself, so the list is never empty
+        ReadBuffer.Entry best = Collections.max(duplicates, allReadsAsMerged ? BY_QUALITY : BY_QUALITY_PREFER_MERGED);
+        if ( !best.discarded ) {
+            best.written = true;
+            occurenceCounterMerged.putValue(Long.valueOf(duplicates.stream().filter(d -> allReadsAsMerged || d.record.getReadName().startsWith("M_")).count()).intValue() - 1);
+            outputSam.addAlignment(best.record);
+        }
+        for ( ReadBuffer.Entry d : duplicates ) {
+            d.discarded = true;
+        }
+        // Maintain the invariant that the first item in recordBuffer may have duplicates
+        while ( !recordBuffer.isEmpty() && recordBuffer.peek().discarded ) {
+            ReadBuffer.Entry resolved = recordBuffer.poll();
+            if ( !resolved.written ) {
+                incrementDuplicateStats(dupStats, allReadsAsMerged, resolved.record.getReadName());
+            }
+        }
+    }
 
-if ( allReadsAsMerged ) {
-  samRecordComparatorForDuplicateBuffer = new SAMRecordQualityComparator();
-} else {
-  samRecordComparatorForDuplicateBuffer = new SAMRecordQualityComparatorPreferMerged();
-}
+    /** True if maybeDuplicate is a duplicate of head under the duplicate conditions. */
+    private static boolean isDuplicate (ReadBuffer.Entry head, ReadBuffer.Entry maybeDuplicate, Boolean allReadsAsMerged) {
+        if ( allReadsAsMerged ) {
+            return head.start == maybeDuplicate.start && head.end == maybeDuplicate.end;
+        }
+        // We build a logic table
+        int testConditon = 0;
+        String headName = head.record.getReadName();
+        if ( headName.startsWith("M_") ) {
+          testConditon |= bit(DL.buffer_read_merged);
+        } else if ( headName.startsWith("F_") ) {
+          testConditon |= bit(DL.buffer_read_one);
+        } else if ( headName.startsWith("R_") ) {
+          testConditon |= bit(DL.buffer_read_two);
+        } else {
+          throw new RuntimeException("Unlabelled read '" + headName + "' read name must start with one of M_,F_,R when not treating all reads as merged");
+        }
 
-ArrayList<ImmutableTriple<Integer, Integer, SAMRecord>> sortedRecordBuffer = new ArrayList<ImmutableTriple<Integer, Integer, SAMRecord>>(recordBuffer.size());
-Iterator<ImmutableTriple<Integer, Integer, SAMRecord>> rit = recordBuffer.iterator();
+        String name = maybeDuplicate.record.getReadName();
+        if ( name.startsWith("M_") ) {
+          testConditon |= bit(DL.maybed_read_merged);
+        } else if ( name.startsWith("F_") ) {
+          testConditon |= bit(DL.maybed_read_one);
+        } else if ( name.startsWith("R_") ) {
+          testConditon |= bit(DL.maybed_read_two);
+        } else {
+          System.err.println("Unlabelled read '" + name + "' read name must start with one of M_,F_,R when not treating all reads as merged");
+        }
 
-while (rit.hasNext()) {
-  sortedRecordBuffer.add(rit.next());
-}
-sortedRecordBuffer.sort(Comparator.comparing(ImmutableTriple<Integer, Integer, SAMRecord>::getRight, samRecordComparatorForRecordBuffer));
+        if ( head.start == maybeDuplicate.start ) { testConditon |= bit(DL.equal_alignment_start); }
+        if ( head.end == maybeDuplicate.end ) { testConditon |= bit(DL.equal_alignment_end); }
 
-for ( ImmutableTriple<Integer, Integer, SAMRecord> currTriple : sortedRecordBuffer ) {
-    System.out.println(" srb: "+(currTriple.right.getReadNegativeStrandFlag()?"-":"+")+" "+currTriple+" "+SAMRecordQualityComparator.getQualityScore(currTriple.right.getBaseQualityString()));
-}
+        if ( maybeDuplicate.end - maybeDuplicate.start <= head.end - head.start ) { testConditon |= bit(DL.maybed_shorter_or_equal); }
+        if ( head.end - head.start <= maybeDuplicate.end - maybeDuplicate.start ) { testConditon |= bit(DL.maybed_longer_or_equal); }
 
-System.out.println ("duplicateBuffer");
-ArrayList<ImmutableTriple<Integer, Integer, SAMRecord>> sortedDuplicateBuffer = new ArrayList<ImmutableTriple<Integer, Integer, SAMRecord>>(duplicateBuffer.size());
-Iterator<ImmutableTriple<Integer, Integer, SAMRecord>> dit = duplicateBuffer.iterator();
-while (dit.hasNext()) {
-    sortedDuplicateBuffer.add(dit.next());
-}
-sortedDuplicateBuffer.sort(Comparator.comparing(ImmutableTriple<Integer, Integer, SAMRecord>::getMiddle));
+        if ( head.record.getReadNegativeStrandFlag() ) { testConditon |= bit(DL.buffer_reverse_strand); } else { testConditon |= bit(DL.buffer_forward_strand); }
+        if ( maybeDuplicate.record.getReadNegativeStrandFlag() ) { testConditon |= bit(DL.maybed_reverse_strand); } else { testConditon |= bit(DL.maybed_forward_strand); }
 
-for ( ImmutableTriple<Integer, Integer, SAMRecord> currTriple : sortedDuplicateBuffer ) {
-    System.out.println(" dbe: "+(currTriple.right.getReadNegativeStrandFlag()?"-":"+")+" "+currTriple+" "+SAMRecordQualityComparator.getQualityScore(currTriple.right.getBaseQualityString()));
-}
-
-// Sort again with priority queue order
-sortedDuplicateBuffer.sort(Comparator.comparing(ImmutableTriple<Integer, Integer, SAMRecord>::getRight, samRecordComparatorForDuplicateBuffer.reversed()));
-for ( ImmutableTriple<Integer, Integer, SAMRecord> currTriple : sortedDuplicateBuffer ) {
-    System.out.println("sdbe: "+(currTriple.right.getReadNegativeStrandFlag()?"-":"+")+" "+currTriple+" "+SAMRecordQualityComparator.getQualityScore(currTriple.right.getBaseQualityString()));
-}
-*/
-//END DEBUG
-       if ( !duplicateBuffer.isEmpty() && !discardSet.contains(duplicateBuffer.peek().right.getReadName()) ) {
-         //System.out.println("WRITE "+duplicateBuffer.peek());
-         decrementDuplicateStats(dupStats, allReadsAsMerged, duplicateBuffer.peek().right.getReadName());
-         occurenceCounterMerged.putValue(Long.valueOf(duplicateBuffer.stream().filter(d -> allReadsAsMerged || d.right.getReadName().startsWith("M_")).count()).intValue() - 1);
-         outputSam.addAlignment(duplicateBuffer.peek().right);
-       }
-       while ( !duplicateBuffer.isEmpty() ) {
-         discardSet.add(duplicateBuffer.poll().right.getReadName());
-       }
-       // Maintain the invariant that the first item in recordBuffer may have duplicates
-       while ( !recordBuffer.isEmpty() && discardSet.contains(recordBuffer.peek().right.getReadName()) ) {
-         String duplicateReadName = recordBuffer.poll().right.getReadName();
-         incrementDuplicateStats(dupStats, allReadsAsMerged, duplicateReadName);
-         discardSet.remove(duplicateReadName);
-       }
+        return isDuplicateCondition(testConditon);
     }
 
     public void finish () throws IOException {
@@ -567,16 +505,6 @@ for ( ImmutableTriple<Integer, Integer, SAMRecord> currTriple : sortedDuplicateB
         dupStats.removed_forward++;
       } else if ( readName.startsWith("R_") ) {
         dupStats.removed_reverse++;
-      }
-    }
-
-    public static void decrementDuplicateStats (DupStats dupStats, Boolean allReadsAsMerged, String readName) {
-      if ( allReadsAsMerged || readName.startsWith("M_") ) {
-        dupStats.removed_merged--;
-      } else if ( readName.startsWith("F_") ) {
-        dupStats.removed_forward--;
-      } else if ( readName.startsWith("R_") ) {
-        dupStats.removed_reverse--;
       }
     }
 

@@ -11,7 +11,6 @@ import htsjdk.samtools.SAMFileWriterFactory;
 import htsjdk.samtools.SAMRecord;
 import htsjdk.samtools.ValidationStringency;
 import htsjdk.samtools.SamInputResource;
-import org.apache.commons.lang3.tuple.ImmutableTriple;
 
 import java.util.PriorityQueue;
 import java.util.Set;
@@ -25,9 +24,7 @@ import java.io.PipedOutputStream;
 import java.io.PrintStream;
 import java.io.IOException;
 
-import main.java.SAMRecordQualityComparator;
-import main.java.SAMRecordQualityComparatorPreferMerged;
-import main.java.SAMRecordPositionAndQualityComparator;
+import main.java.ReadBuffer;
 
 public abstract class AbstractTest {
   protected InputStream in = null;
@@ -39,8 +36,7 @@ public abstract class AbstractTest {
 
   protected SamReader inputSam;
   protected SAMFileWriter outputSam;
-  protected PriorityQueue<ImmutableTriple<Integer, Integer, SAMRecord>> recordBuffer;
-  protected PriorityQueue<ImmutableTriple<Integer, Integer, SAMRecord>> duplicateBuffer;
+  protected ReadBuffer recordBuffer;
   protected Boolean allReadsAsMerged;
   protected Boolean unsorted;
 
@@ -61,17 +57,6 @@ public abstract class AbstractTest {
     inputSam = SamReaderFactory.make().enable(SamReaderFactory.Option.DONT_MEMORY_MAP_INDEX).validationStringency(ValidationStringency.LENIENT).open(SamInputResource.of(in));
     outputSam = new SAMFileWriterFactory().makeSAMWriter(inputSam.getFileHeader(), false, out);
 
-    Comparator<SAMRecord> samRecordComparatorForRecordBuffer = new SAMRecordPositionAndQualityComparator();
-    recordBuffer = new PriorityQueue<ImmutableTriple<Integer, Integer, SAMRecord>>(1000, Comparator.comparing(ImmutableTriple<Integer, Integer, SAMRecord>::getRight, samRecordComparatorForRecordBuffer));
-
-    Comparator<SAMRecord> samRecordComparatorForDuplicateBuffer;
-
-    if ( this.allReadsAsMerged ) {
-      samRecordComparatorForDuplicateBuffer = new SAMRecordQualityComparator();
-    } else {
-      samRecordComparatorForDuplicateBuffer = new SAMRecordQualityComparatorPreferMerged();
-    }
-
-    duplicateBuffer = new PriorityQueue<ImmutableTriple<Integer, Integer, SAMRecord>>(1000, Comparator.comparing(ImmutableTriple<Integer, Integer, SAMRecord>::getRight, samRecordComparatorForDuplicateBuffer.reversed()));
+    recordBuffer = new ReadBuffer();
   }
 }

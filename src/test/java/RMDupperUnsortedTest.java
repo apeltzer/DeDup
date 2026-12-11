@@ -29,17 +29,16 @@ public class RMDupperUnsortedTest extends AbstractTest {
   public void   queueOrOutput_unsorted_read_one_forward__read_two_reverse () throws IOException {
       DupStats dupStats = new DupStats();
       OccurenceCounterMerged occurenceCounterMerged = new OccurenceCounterMerged();
-      Set<String> discardSet = new HashSet<String>();
       Iterator it = inputSam.iterator();
       for (int i = 0; i < 2; i++) {
           SAMRecord curr = (SAMRecord) it.next();
-          RMDupper.queueOrOutput (dupStats, occurenceCounterMerged, outputSam, allReadsAsMerged, recordBuffer, duplicateBuffer, discardSet, curr);
+          RMDupper.queueOrOutput (dupStats, occurenceCounterMerged, outputSam, allReadsAsMerged, recordBuffer, curr);
       }
 
-      RMDupper.checkForDuplication (dupStats, occurenceCounterMerged, outputSam, allReadsAsMerged, recordBuffer, duplicateBuffer, discardSet);
+      RMDupper.checkForDuplication (dupStats, occurenceCounterMerged, outputSam, allReadsAsMerged, recordBuffer);
 
       while (recordBuffer.size() > 0) {
-        outputSam.addAlignment(recordBuffer.poll().right);
+        outputSam.addAlignment(recordBuffer.poll().record);
       }
       inputSam.close();
       outputSam.close();
@@ -52,18 +51,17 @@ public class RMDupperUnsortedTest extends AbstractTest {
   public void   queueOrOutput_unsorted_read_one_reverse__read_two_forward () throws IOException {
       DupStats dupStats = new DupStats();
       OccurenceCounterMerged occurenceCounterMerged = new OccurenceCounterMerged();
-      Set<String> discardSet = new HashSet<String>();
       Iterator it = inputSam.iterator();
       for (int skip = 0; skip < 2; skip++) { it.next(); }
       for (int i = 0; i < 2; i++) {
           SAMRecord curr = (SAMRecord) it.next();
-          RMDupper.queueOrOutput (dupStats, occurenceCounterMerged, outputSam, allReadsAsMerged, recordBuffer, duplicateBuffer, discardSet, curr);
+          RMDupper.queueOrOutput (dupStats, occurenceCounterMerged, outputSam, allReadsAsMerged, recordBuffer, curr);
       }
 
-      RMDupper.checkForDuplication (dupStats, occurenceCounterMerged, outputSam, allReadsAsMerged, recordBuffer, duplicateBuffer, discardSet);
+      RMDupper.checkForDuplication (dupStats, occurenceCounterMerged, outputSam, allReadsAsMerged, recordBuffer);
 
       while (recordBuffer.size() > 0) {
-        outputSam.addAlignment(recordBuffer.poll().right);
+        outputSam.addAlignment(recordBuffer.poll().record);
       }
       inputSam.close();
       outputSam.close();
@@ -76,18 +74,17 @@ public class RMDupperUnsortedTest extends AbstractTest {
   public void   queueOrOutput_unsorted_read_two_forward__read_one_reverse () throws IOException {
       DupStats dupStats = new DupStats();
       OccurenceCounterMerged occurenceCounterMerged = new OccurenceCounterMerged();
-      Set<String> discardSet = new HashSet<String>();
       Iterator it = inputSam.iterator();
       for (int skip = 0; skip < 4; skip++) { it.next(); }
       for (int i = 0; i < 2; i++) {
           SAMRecord curr = (SAMRecord) it.next();
-          RMDupper.queueOrOutput (dupStats, occurenceCounterMerged, outputSam, allReadsAsMerged, recordBuffer, duplicateBuffer, discardSet, curr);
+          RMDupper.queueOrOutput (dupStats, occurenceCounterMerged, outputSam, allReadsAsMerged, recordBuffer, curr);
       }
 
-      RMDupper.checkForDuplication (dupStats, occurenceCounterMerged, outputSam, allReadsAsMerged, recordBuffer, duplicateBuffer, discardSet);
+      RMDupper.checkForDuplication (dupStats, occurenceCounterMerged, outputSam, allReadsAsMerged, recordBuffer);
 
       while (recordBuffer.size() > 0) {
-        outputSam.addAlignment(recordBuffer.poll().right);
+        outputSam.addAlignment(recordBuffer.poll().record);
       }
       inputSam.close();
       outputSam.close();
@@ -100,18 +97,17 @@ public class RMDupperUnsortedTest extends AbstractTest {
   public void   queueOrOutput_unsorted_read_two_reverse__read_one_forward () throws IOException {
       DupStats dupStats = new DupStats();
       OccurenceCounterMerged occurenceCounterMerged = new OccurenceCounterMerged();
-      Set<String> discardSet = new HashSet<String>();
       Iterator it = inputSam.iterator();
       for (int skip = 0; skip < 6; skip++) { it.next(); }
       for (int i = 0; i < 2; i++) {
           SAMRecord curr = (SAMRecord) it.next();
-          RMDupper.queueOrOutput (dupStats, occurenceCounterMerged, outputSam, allReadsAsMerged, recordBuffer, duplicateBuffer, discardSet, curr);
+          RMDupper.queueOrOutput (dupStats, occurenceCounterMerged, outputSam, allReadsAsMerged, recordBuffer, curr);
       }
 
-      RMDupper.checkForDuplication (dupStats, occurenceCounterMerged, outputSam, allReadsAsMerged, recordBuffer, duplicateBuffer, discardSet);
+      RMDupper.checkForDuplication (dupStats, occurenceCounterMerged, outputSam, allReadsAsMerged, recordBuffer);
 
       while (recordBuffer.size() > 0) {
-        outputSam.addAlignment(recordBuffer.poll().right);
+        outputSam.addAlignment(recordBuffer.poll().record);
       }
       inputSam.close();
       outputSam.close();
