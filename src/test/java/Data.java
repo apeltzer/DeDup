@@ -6,6 +6,7 @@ import java.util.stream.Collectors;
 
 public class Data {
        // When duplicates tie on quality, the read with the smallest name is kept (issue #21).
+       // Unmerged reads, R_ as well as F_, are compared on their 5' end (issue #24).
        public static final Set<String> RMDupperTest__resolveDuplicate_yields_best_quality_expectedReadNames = Stream.of(
       "M_NS500559:30:HNM25BGXX:3:12601:6521:5315",
      	"M_NS500559:30:HNM25BGXX:1:12212:11266:3850",
@@ -15,7 +16,6 @@ public class Data {
      	"M_NS500559:30:HNM25BGXX:2:11301:7589:8854",
      	"M_NS500559:30:HNM25BGXX:1:12306:10996:6279",
      	"M_NS500559:30:HNM25BGXX:1:13106:10220:17034",
-     	"R_NS500559:30:HNM25BGXX:1:21203:15540:16052",
      	"M_NS500559:30:HNM25BGXX:1:13202:2193:2433",
      	"M_NS500559:30:HNM25BGXX:3:12607:11825:10419",
      	"M_NS500559:30:HNM25BGXX:3:11608:24145:10028",
@@ -38,7 +38,7 @@ public class Data {
         public static final Set<String> RMDupperTest__resolveDuplicate_reverse_expectedReadNames = Stream.of(
         "R_NS500559:30:HNM25BGXX:1:21203:15540:16052",
         "R_NS500559:30:HNM25BGXX:4:12601:1145:13392",
-        "R_NS500559:30:HNM25BGXX:4:12406:10671:8628").collect(Collectors.toSet());
+        "R_NS500559:30:HNM25BGXX:1:23203:15383:1746").collect(Collectors.toSet());
         public static final Set<String> RMDupperTest__resolveDuplicate_reverse_with_merged_expectedReadNames = Stream.of(
         "M_NS500559:30:HNM25BGXX:1:12111:13698:2649",
         "M_NS500559:30:HNM25BGXX:1:11102:13689:7752").collect(Collectors.toSet());
@@ -58,16 +58,20 @@ public class Data {
         "M_NS500559:30:HNM25BGXX:2:12204:22389:14660"
         ).collect(Collectors.toSet());
         public static final Set<String> RMDupperTest__queueOrOutput_unsorted_read_one_forward__read_two_reverse_expectedReadNames = Stream.of(
-        "F_1_1"
+        "F_1_1",
+        "R_1_2"
         ).collect(Collectors.toSet());
         public static final Set<String> RMDupperTest__queueOrOutput_unsorted_read_one_reverse__read_two_forward_expectedReadNames = Stream.of(
-        "F_2_1"
+        "F_2_1",
+        "R_2_2"
         ).collect(Collectors.toSet());
         public static final Set<String> RMDupperTest__queueOrOutput_unsorted_read_two_forward__read_one_reverse_expectedReadNames = Stream.of(
-        "R_3_1"
+        "R_3_1",
+        "F_3_2"
         ).collect(Collectors.toSet());
         public static final Set<String> RMDupperTest__queueOrOutput_unsorted_read_two_reverse__read_one_forward_expectedReadNames = Stream.of(
-        "R_4_1"
+        "R_4_1",
+        "F_4_2"
         ).collect(Collectors.toSet());
         public static final Set<String> RMDupperTest_allReadsAsMerged_expectedReadNames = Stream.of(
         "F_1",
@@ -90,6 +94,7 @@ public class Data {
         "M_DUPS_STACK_1_M_1",
         "M_DUPS_STACK_2_M_1",
         "M_DUPS_STACK_3_MFR_1",
+        "R_DUPS_STACK_3_MFR_3",
         "M_UNIQ_STACK",
         "M_UNIQ_STACK_1_M_1",
         "M_UNIQ_STACK_1_M_3",
@@ -98,29 +103,28 @@ public class Data {
         "M_UNIQ_STACK_2_M_2",
         "M_UNIQ_STACK_2_M_3",
         "M_UNIQ_STACK_3_MFR_1",
-        "F_UNIQ_STACK_3_MFR_1",
-        "R_UNIQ_STACK_3_MFR_1"
+        "F_UNIQ_STACK_3_MFR_1"
         ).collect(Collectors.toSet());
         public static final Set<String> RMDupperTest__stackReadOne_expectedReadNames = Stream.of(
         "F_DUPS_STACK",
         "F_DUPS_STACK_1_M_1",
         "F_DUPS_STACK_2_M_1",
+        "R_DUPS_STACK_2_M_2",
+        "R_DUPS_STACK_2_M_3",
         "F_UNIQ_STACK",
         "F_UNIQ_STACK_1_M_1",
-        "R_UNIQ_STACK_1_M_2",
         "F_UNIQ_STACK_1_M_3",
         "F_UNIQ_STACK_2_M_1",
-        "F_UNIQ_STACK_2_M_2",
-        "R_UNIQ_STACK_2_M_3"
+        "F_UNIQ_STACK_2_M_2"
         ).collect(Collectors.toSet());
         public static final Set<String> RMDupperTest__stackReadTwo_expectedReadNames = Stream.of(
         "R_DUPS_STACK",
         "R_DUPS_STACK_1_M_1",
+        "R_DUPS_STACK_1_M_3",
+        "R_DUPS_STACK_2_M_1",
         "F_DUPS_STACK_2_M_2",
         "R_UNIQ_STACK",
         "F_UNIQ_STACK_1_M_2",
-        "R_UNIQ_STACK_1_M_1",
-        "R_UNIQ_STACK_1_M_3",
         "R_UNIQ_STACK_2_M_1",
         "F_UNIQ_STACK_2_M_3",
         "R_UNIQ_STACK_2_M_2"
