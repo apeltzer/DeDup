@@ -60,6 +60,8 @@ This release fixes several bugs that affect results, so output can differ from 0
 - CI runs on GitHub Actions with Java 11, 17 and 21. ([#31](https://github.com/apeltzer/DeDup/issues/31))
 - The user guide documents the duplicate rules, all options, the output files and their metrics, piped mode
   and the exit status. ([#32](https://github.com/apeltzer/DeDup/issues/32))
+- The user guide explains how to use DeDup on single-end data, and how to check single-end data that was
+  deduplicated with `-m`. ([#17](https://github.com/apeltzer/DeDup/issues/17))
 - Removed the outdated Arch Linux package, an IGV plotting script and unused classes.
   ([#33](https://github.com/apeltzer/DeDup/issues/33))
 
