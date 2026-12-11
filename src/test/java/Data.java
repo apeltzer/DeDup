@@ -28,7 +28,10 @@ public class Data {
      	"M_NS500559:30:HNM25BGXX:1:12304:7811:5239",
      	"M_NS500559:30:HNM25BGXX:1:23311:19533:3291",
      	"M_NS500559:30:HNM25BGXX:3:22512:20709:15738",
-     	"M_NS500559:30:HNM25BGXX:4:22505:24153:2528").collect(Collectors.toSet());
+     	"M_NS500559:30:HNM25BGXX:4:22505:24153:2528",
+     	// best reverse-strand copies of groups whose best forward copy is kept above (issue #18)
+     	"M_NS500559:30:HNM25BGXX:4:21508:20245:5884",
+     	"M_NS500559:30:HNM25BGXX:4:22605:13798:13816").collect(Collectors.toSet());
         public static final Set<String> RMDupperTest__resolveDuplicate_forward_expectedReadNames = Stream.of(
         "F_NS500559:30:HNM25BGXX:1:13209:14750:12764",
         "F_NS500559:30:HNM25BGXX:2:22309:10359:11690").collect(Collectors.toSet());
@@ -74,9 +77,13 @@ public class Data {
         "F_4_2"
         ).collect(Collectors.toSet());
         public static final Set<String> RMDupperTest_allReadsAsMerged_expectedReadNames = Stream.of(
+        // three pairs with the same start and end, each pair on opposite strands (issue #18)
         "F_1",
         "M_1",
-        "F_2"
+        "F_2",
+        "M_2",
+        "R_1",
+        "R_2"
         ).collect(Collectors.toSet());
         public static final Set<String> RMDupperTest__strandForward_expectedReadNames = Stream.of(
         "F_NS500559:30:HNM25BGXX:4:21508:20245:5884",
@@ -93,6 +100,7 @@ public class Data {
         "M_DUPS_STACK",
         "M_DUPS_STACK_1_M_1",
         "M_DUPS_STACK_2_M_1",
+        "M_DUPS_STACK_2_M_2", // reverse strand, so not a duplicate of M_DUPS_STACK_2_M_1 (issue #18)
         "M_DUPS_STACK_3_MFR_1",
         "R_DUPS_STACK_3_MFR_3",
         "M_UNIQ_STACK",

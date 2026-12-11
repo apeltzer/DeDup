@@ -7,6 +7,11 @@ This release fixes several bugs that affect results, so output can differ from 0
 
 ### Changes to results
 
+- **Merged reads on opposite strands are no longer duplicates**, with and without `-m`: two merged reads must
+  have the same start, end and strand. Reads on opposite strands come from different library molecules, so
+  they are not PCR copies of each other; 0.12.9 kept only one of them. Expect fewer removed reads, most of all
+  at high depth (such as chrM), where distinct molecules often share both ends.
+  ([#18](https://github.com/apeltzer/DeDup/issues/18))
 - **R_ reads are compared on their 5′ end**, like F_ reads: the alignment start on the forward strand,
   the alignment end on the reverse strand. 0.12.9 compared R_ reads on their 3′ end, which kept PCR copies
   that differ only in trimmed length and removed distinct molecules that happened to share a 3′ end.

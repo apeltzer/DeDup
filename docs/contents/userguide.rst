@@ -41,7 +41,9 @@ Which reads are duplicates
 
 Reads are compared by alignment position and strand:
 
-- Two **merged** reads are duplicates when they have the same start and the same end.
+- Two **merged** reads are duplicates when they have the same start and the same end and map to the same
+  strand. Reads on opposite strands come from different library molecules, so they are not PCR copies of each
+  other. With ``-m``, this rule applies to all reads.
 - An **unmerged** read (``F_`` or ``R_``) only shows the end of the molecule at its 5' end: its alignment start
   when it maps to the forward strand, its alignment end when it maps to the reverse strand. Two unmerged reads
   are duplicates when they map to the same strand with the same 5' end. This holds for read 1 and read 2 alike,
@@ -107,7 +109,7 @@ Options
 
    -i, --input FILE    coordinate-sorted BAM or SAM input; read from stdin if not given
    -o, --output DIR    output folder, created if needed; required with -i
-   -m, --merged        treat all reads as merged: compare both ends and ignore name prefixes
+   -m, --merged        treat all reads as merged: compare both ends and the strand, ignore name prefixes
    -u, --unsorted      write reads as they are resolved, without sorting (SO:unsorted)
    -v, --version       print the version and exit
    -h, --help          print the help and exit
