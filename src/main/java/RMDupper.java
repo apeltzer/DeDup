@@ -99,6 +99,31 @@ public class RMDupper{
 
     );
     private static final Set<EnumSet<DL>> duplicateConditionSet =  new HashSet<EnumSet<DL>>(duplicateCondition);
+    // The same conditions as bit masks over DL.ordinal(), so the per-pair test needs no allocation (issue #23).
+    private static final int[] duplicateConditionMasks = duplicateConditionSet.stream().mapToInt(RMDupper::mask).toArray();
+
+    private static int bit(DL d) { return 1 << d.ordinal(); }
+
+    private static int mask(Set<DL> flags) {
+        int m = 0;
+        for (DL d : flags) { m |= bit(d); }
+        return m;
+    }
+
+    /** True if the flags describing a (buffer head, candidate) pair satisfy one of the duplicate conditions. */
+    public static boolean isDuplicateCondition(int flags) {
+        for (int condition : duplicateConditionMasks) {
+            if ((flags & condition) == condition) { return true; }
+        }
+        return false;
+    }
+
+    /** Reference implementation of {@link #isDuplicateCondition(int)} on EnumSets, kept for tests. */
+    public static boolean isDuplicateCondition(EnumSet<DL> flags) {
+        return duplicateConditionSet.stream().anyMatch(flags::containsAll);
+    }
+
+    public static int toFlags(EnumSet<DL> flags) { return mask(flags); }
 
     public RMDupper(File inputFile, File outputFile, Boolean merged, Boolean unsorted) {
         inputSam = SamReaderFactory.make().enable(SamReaderFactory.Option.DONT_MEMORY_MAP_INDEX).validationStringency(ValidationStringency.LENIENT).open(inputFile);
@@ -399,38 +424,38 @@ public class RMDupper{
             }
           } else {
             // We build a logic table
-            EnumSet<DL> testConditon = EnumSet.noneOf(DL.class);
+            int testConditon = 0;
             if ( recordBuffer.peek().right.getReadName().startsWith("M_") ) {
-              testConditon.add(DL.buffer_read_merged);
+              testConditon |= bit(DL.buffer_read_merged);
             } else if ( recordBuffer.peek().right.getReadName().startsWith("F_") ) {
-              testConditon.add(DL.buffer_read_one);
+              testConditon |= bit(DL.buffer_read_one);
             } else if ( recordBuffer.peek().right.getReadName().startsWith("R_") ) {
-              testConditon.add(DL.buffer_read_two);
+              testConditon |= bit(DL.buffer_read_two);
             } else {
               throw new RuntimeException("Unlabelled read '" + recordBuffer.peek().right.getReadName() + "' read name must start with one of M_,F_,R when not treating all reads as merged");
             }
 
             if ( maybeDuplicate.right.getReadName().startsWith("M_") ) {
-              testConditon.add(DL.maybed_read_merged);
+              testConditon |= bit(DL.maybed_read_merged);
             } else if ( maybeDuplicate.right.getReadName().startsWith("F_") ) {
-              testConditon.add(DL.maybed_read_one);
+              testConditon |= bit(DL.maybed_read_one);
             } else if ( maybeDuplicate.right.getReadName().startsWith("R_") ) {
-              testConditon.add(DL.maybed_read_two);
+              testConditon |= bit(DL.maybed_read_two);
             } else {
               System.err.println("Unlabelled read '" + maybeDuplicate.right.getReadName() + "' read name must start with one of M_,F_,R when not treating all reads as merged");
             }
 
-            if ( recordBuffer.peek().left.equals(maybeDuplicate.left) ) { testConditon.add(DL.equal_alignment_start); }
-            if ( recordBuffer.peek().middle.equals(maybeDuplicate.middle) ) { testConditon.add(DL.equal_alignment_end); }
+            if ( recordBuffer.peek().left.equals(maybeDuplicate.left) ) { testConditon |= bit(DL.equal_alignment_start); }
+            if ( recordBuffer.peek().middle.equals(maybeDuplicate.middle) ) { testConditon |= bit(DL.equal_alignment_end); }
 
             boolean duplicateIsShorterOrEqual = maybeDuplicate.middle - maybeDuplicate.left <= recordBuffer.peek().middle - recordBuffer.peek().left;
             boolean duplicateIsLongerOrEqual = recordBuffer.peek().middle - recordBuffer.peek().left <= maybeDuplicate.middle - maybeDuplicate.left;
 
-            if ( duplicateIsShorterOrEqual ) { testConditon.add(DL.maybed_shorter_or_equal); }
-            if ( duplicateIsLongerOrEqual ) { testConditon.add(DL.maybed_longer_or_equal); }
+            if ( duplicateIsShorterOrEqual ) { testConditon |= bit(DL.maybed_shorter_or_equal); }
+            if ( duplicateIsLongerOrEqual ) { testConditon |= bit(DL.maybed_longer_or_equal); }
 
-            if ( recordBuffer.peek().right.getReadNegativeStrandFlag() ) { testConditon.add(DL.buffer_reverse_strand); } else { testConditon.add(DL.buffer_forward_strand); }
-            if ( maybeDuplicate.right.getReadNegativeStrandFlag() ) { testConditon.add(DL.maybed_reverse_strand); } else { testConditon.add(DL.maybed_forward_strand); }
+            if ( recordBuffer.peek().right.getReadNegativeStrandFlag() ) { testConditon |= bit(DL.buffer_reverse_strand); } else { testConditon |= bit(DL.buffer_forward_strand); }
+            if ( maybeDuplicate.right.getReadNegativeStrandFlag() ) { testConditon |= bit(DL.maybed_reverse_strand); } else { testConditon |= bit(DL.maybed_forward_strand); }
 
             //System.out.println("Testing for duplication: "+testConditon);
             //System.out.println(recordBuffer.peek().right.getReadName()+"\t"+recordBuffer.peek().right.getAlignmentStart()+"\t"+recordBuffer.peek().right.getAlignmentEnd());
@@ -448,7 +473,7 @@ public class RMDupper{
             //}
 
             // Test for Duplication
-            if ( duplicateConditionSet.stream().anyMatch( dc -> testConditon.containsAll(dc) ) ) {
+            if ( isDuplicateCondition(testConditon) ) {
               duplicateBuffer.add(maybeDuplicate);
             }
           }
