@@ -146,7 +146,7 @@ public class RMDupper{
     }
 
 
-    public static void main(String[] args) throws IOException {
+    static void run(String[] args) throws IOException {
         System.err.println("DeDup v" + VERSION);
         // the command line parameters
         Options helpOptions = new Options();
@@ -196,7 +196,7 @@ public class RMDupper{
         } catch (ParseException e) {
             helpformatter.printHelp(CLASS_NAME, options);
             System.err.println(e.getMessage());
-            System.exit(0);
+            System.exit(1);
         }
         DecimalFormat df = new DecimalFormat("##.##");
 
@@ -224,7 +224,7 @@ public class RMDupper{
             if (outputpath.length() == 0) {
                 System.err.println("The output folder has to be specified");
                 helpformatter.printHelp(CLASS_NAME, options);
-                System.exit(0);
+                System.exit(1);
             }
 
             //Check whether we have a directory as output path, else produce error message and quit!
@@ -327,7 +327,7 @@ public class RMDupper{
                     System.out.println("Duplication Rate: " + df.format((double) (rmdup.dupStats.removed_merged + rmdup.dupStats.removed_reverse + rmdup.dupStats.removed_forward) / (double) rmdup.dupStats.mapped_reads));
                 }
             } catch (IOException e) {
-                e.printStackTrace();
+                throw new IOException("could not write the outputs in " + outputpath + ": " + e.getMessage(), e);
             }
         }
     }
@@ -567,5 +567,15 @@ for ( ImmutableTriple<Integer, Integer, SAMRecord> currTriple : sortedDuplicateB
       } else if ( readName.startsWith("R_") ) {
         dupStats.removed_reverse--;
       }
+    }
+
+    public static void main(String[] args) {
+        try {
+            run(args);
+        } catch (Exception e) {
+            // One line on stderr and a non-zero exit status, so pipelines notice (issue #27)
+            System.err.println("DeDup: error: " + (e.getMessage() != null ? e.getMessage() : e.toString()));
+            System.exit(1);
+        }
     }
 }
