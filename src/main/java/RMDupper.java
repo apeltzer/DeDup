@@ -14,7 +14,6 @@ package main.java;/*
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-import com.google.common.io.Files;
 
 
 import java.io.BufferedWriter;
@@ -217,10 +216,12 @@ public class RMDupper{
             }
 
             File inputFile = new File(input);
-            File outputFile = new File(outputpath + "/" + Files.getNameWithoutExtension(inputFile.getAbsolutePath()) + "_rmdup.bam");
-            File outputlog = new File(outputpath + "/" + Files.getNameWithoutExtension(inputFile.getAbsolutePath()) + ".log");
-            File outputhist = new File(outputpath + "/" + Files.getNameWithoutExtension(inputFile.getAbsolutePath()) + ".hist");
-            File outputjson = new File(outputpath + "/" + Files.getNameWithoutExtension(inputFile.getAbsolutePath()) + ".dedup.json");
+            // file name without its last extension, e.g. "sample.sorted.bam" -> "sample.sorted"
+            String baseName = inputFile.getName().replaceFirst("\\.[^.]*$", "");
+            File outputFile = new File(outputpath + "/" + baseName + "_rmdup.bam");
+            File outputlog = new File(outputpath + "/" + baseName + ".log");
+            File outputhist = new File(outputpath + "/" + baseName + ".hist");
+            File outputjson = new File(outputpath + "/" + baseName + ".dedup.json");
 
 
 
