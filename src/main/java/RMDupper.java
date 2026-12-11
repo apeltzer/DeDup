@@ -366,7 +366,10 @@ public class RMDupper{
         if (curr.getReadUnmappedFlag()) {
           outputSam.addAlignment(curr);
         } else {
-            if ( recordBuffer.size() > 0 && recordBuffer.peek().middle < curr.getAlignmentStart() ) {
+            // Resolve every buffered head that ends before this read starts: such heads cannot have
+            // further duplicates. Resolving only one per incoming read let the buffer stay at the
+            // size of the deepest pileup for the rest of the contig (issue #22).
+            while ( recordBuffer.size() > 0 && recordBuffer.peek().middle < curr.getAlignmentStart() ) {
                 checkForDuplication(dupStats, occurenceCounterMerged, outputSam, allReadsAsMerged, recordBuffer, duplicateBuffer, discardSet);
             }
             recordBuffer.add (new ImmutableTriple<Integer, Integer, SAMRecord>(curr.getAlignmentStart(), curr.getAlignmentEnd(), curr));
